@@ -43,4 +43,4 @@ ksi_schedule = "grift/ksi-schedule.grift.json"
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "48abf9035be028efe44761a62c4067cc131de419ac17e3136121163e36f516ad"
+sha256 = "38eaeae1af60dfc3d64d1cfa9a671fc298b7375bd0bbc4cdd22f60627cc5095c"
