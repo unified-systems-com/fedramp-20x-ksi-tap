@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.0](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.4.6...v0.5.0) (2026-11-29)
+
+
+### ⚠ BREAKING CHANGES
+
+* needs TAP >= 0.6.0 and compliance_core >= 0.9.0; a database holding the pre-reset chain must be reloaded.
+
+### Features
+
+* reset to one 0001_baseline at the TAP 0.6.0 floor ([19b04fd](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/19b04fddb96fd9c3126760ece7a4054fb8bcdb60))
+* run configurations: the KSI catalog collector cut-over ([c35a008](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/c35a008876fc064eb2e115c15f7cf4e449274051))
+
 ## [0.4.6](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.4.5...v0.4.6) (2026-11-25)
 
 
