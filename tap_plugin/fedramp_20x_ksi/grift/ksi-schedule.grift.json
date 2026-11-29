@@ -1,5 +1,5 @@
 {
-  "metadata": {"grift_version": "1", "spine_version": 1, "type_versions": {"SCHEDULED_TARGET": 1, "batch": 1, "schedule": 1}},
+  "metadata": {"grift_version": "1", "spine_version": 2, "type_versions": {"SCHEDULED_TARGET": 2, "batch": 2, "schedule": 3}},
   "_reserved": {},
   "batches": [
     {
