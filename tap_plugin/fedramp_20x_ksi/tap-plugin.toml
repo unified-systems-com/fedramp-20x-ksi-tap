@@ -1,6 +1,6 @@
 manifest_version = "0"
 plugin_version = "0.4.6" # x-release-please-version
-requires_tap = ">=0.5.0"  # 0004_history_event_time depends on tap_grid 0024 (core v0.5.0: event time on history rows)
+requires_tap = ">=0.6.0"  # the 0.6.0 reset: 0001_baseline depends on tap_grid 0001_baseline (COMPAT_FLOOR)
 slug = "fedramp_20x_ksi"
 name = "FedRAMP 20x KSI"
 description = "FedRAMP 20x Key Security Indicators (KSI) framework catalog — themes and indicators."
@@ -36,9 +36,11 @@ ksi_compliance_page = "grift/ksi-compliance-page.grift.json"
 ksi_indicator_profile_page = "grift/ksi-indicator-profile-page.grift.json"
 finding_profile_page = "grift/finding-profile-page.grift.json"
 findings_page = "grift/findings-page.grift.json"
+# The collector's one not-configurable run configuration, before the schedule that targets it.
+run_configuration = "grift/run-configuration.grift.json"
 ksi_schedule = "grift/ksi-schedule.grift.json"
 
 [[boot.records]]
 name = "ci"
 description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "5b410221da13937f043d1db0081facbdedfa0612537c1af56cb658c16d6e7205"
+sha256 = "48abf9035be028efe44761a62c4067cc131de419ac17e3136121163e36f516ad"
