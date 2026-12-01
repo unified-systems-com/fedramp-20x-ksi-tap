@@ -65,7 +65,7 @@ The runtime collector is a `CollectorBase` subclass, `KSICollector`, that lives 
 
 - Module: `plugins/fedramp_20x_ksi/collectors/ksi_catalog.py`.
 - Class: `class KSICollector(CollectorBase)`.
-- `run()` orchestrates the pipeline: fetch → schema-validate → diff vs grid → safety-check → assemble GRIFT → `self.submit_grift(...)`. Results accumulate via `self.record_info(...)` / `self.record_error(...)`; the task body persists them at terminal state. See `tap_cares/specs/spec-tap-cares-collector.md` `req-tap-cares-collector-job-sole-writer` for the accumulator pattern.
+- `run(self, ctx)` orchestrates the pipeline: fetch → schema-validate → diff vs grid → safety-check → assemble GRIFT → `ctx.submit_grift(...)`. It reports only through the run context core hands it: diagnostics via `ctx.report.info(...)` / `ctx.report.error(...)`, and core seals the report at the close (`tap_cares/specs/spec-tap-cares-run.md`, `req-tap-cares-run-report`).
 - KSI-specific configuration lives as class attributes (URL, schema path, UUID namespace, deletion threshold). v0 does not introduce per-instance configuration — the framework `CollectorConfig` shape (just the two entity IDs) is sufficient.
 - Registration happens in `plugins/fedramp_20x_ksi/apps.py` inside `Fedramp20xKsiConfig.ready()`:
 
@@ -89,7 +89,7 @@ def ready(self) -> None:
 
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
-| req-fedramp-20x-ksi-collector-class-1 | CollectorBase Subclass | Proposed | `KSICollector` inherits from `tap_cares.collectors.CollectorBase` and implements `run()`. | |
+| req-fedramp-20x-ksi-collector-class-1 | CollectorBase Subclass | Proposed | `KSICollector` inherits from `tap_cares.collectors.CollectorBase` and implements `run(self, ctx)`. | |
 | req-fedramp-20x-ksi-collector-class-2 | AppConfig Registration | Proposed | `Fedramp20xKsiConfig.ready()` registers the runner class read-only via `register_collector(key="ksi-catalog", cls=KSICollector, name=..., description=...)`; the on-grid Collector node is materialized by `reconcile_collector_nodes()` after `ready()`. | |
 | req-fedramp-20x-ksi-collector-class-3 | Reconcile Creates On-Grid Node | Proposed | The on-grid `Collector` node is created by `reconcile_collector_nodes()` after `ready()`, not by `register_collector` and not by GRIFT seed. `Collector.INTERNAL_ONLY = True` closes the GRIFT path. | |
 | req-fedramp-20x-ksi-collector-class-4 | No Per-Instance Config in v0 | Proposed | KSI-specific configuration is class-level constants; the v0 `CollectorConfig` contract is unchanged. | |
@@ -110,7 +110,7 @@ The collector fetches the consolidated rules document directly over HTTPS from t
 - Library: `urllib.request` from stdlib (no new dependency). Future revision may move to `httpx` if retry/backoff sophistication is needed.
 - Hard cap on response body size: 10 MiB. Anything larger aborts the run as a block flag (`UPSTREAM_OVERSIZED`).
 - Strict `Content-Type` check: must be `application/json` or `text/plain`; anything else aborts as a block flag (`UPSTREAM_BAD_CONTENT_TYPE`).
-- Connection + read timeout: 30 s each. Network or HTTP failures fail the run via the standard exception path; the `CollectionJob.summary` carries the underlying error type and message.
+- Connection + read timeout: 30 s each. Network or HTTP failures fail the run via the standard exception path; the run report's `summary` carries the underlying error type and message.
 - The fetched body is treated strictly as data. No code path interprets fetched strings as URLs to follow, paths to read, or instructions of any kind. (Carries forward `req-fedramp-20x-ksi-refresh-11`.)
 
 #### Acceptance Criteria
@@ -121,7 +121,7 @@ The collector fetches the consolidated rules document directly over HTTPS from t
 | req-fedramp-20x-ksi-collector-fetch-2 | Pinned URL | Proposed | The fetch URL is a class constant. Changes require code review. | |
 | req-fedramp-20x-ksi-collector-fetch-3 | Body Size Cap | Proposed | Bodies > 10 MiB abort the run with block flag `UPSTREAM_OVERSIZED`. | |
 | req-fedramp-20x-ksi-collector-fetch-4 | Content-Type Check | Proposed | Non-JSON `Content-Type` aborts the run with block flag `UPSTREAM_BAD_CONTENT_TYPE`. | |
-| req-fedramp-20x-ksi-collector-fetch-5 | Failure Surface | Proposed | Network errors fail the `CollectionJob` and surface in `summary`. | |
+| req-fedramp-20x-ksi-collector-fetch-5 | Failure Surface | Proposed | Network errors fail the `CollectionJob` and surface in the run report. | |
 | req-fedramp-20x-ksi-collector-fetch-6 | Content As Data | Proposed | Fetched content is never used as URL, path, or instruction. | |
 
 ---
@@ -154,7 +154,7 @@ The KSI collector has no v0 operator configuration, so it should not normally re
 
 The failure check should include a `CollectorDocRef` to the KSI collector docs or setup/operations section (this collector is an *emitter* only, `req-tap-cares-collector-self-test-5`; resolution is `specs/spec-docs.md` `req-docs-ref-resolution`, rendering is `tap_web` `req-web-rendering-docref`, both Backlog). The message should be short; canonical explanation belongs in docs.
 
-**Execution model is framework-owned (by reference, not re-specified).** KSI implements only the pure `self_test()` hook. Everything around it is the tap-cares contract and KSI does not restate it: self-test runs as **phase 1 of a `CollectionJob`** (`req-tap-cares-collector-self-test-10`), the run-task body is the sole writer of the structured result onto `CollectionJob.self_test` (`req-tap-cares-collector-self-test-2`), and a non-runnable result fails the job through the **standard collector failure mode** (`req-tap-cares-collector-failure-mode`) — `CollectionJob` ends `FAILED` with the self-test summary; there is no `blocked` status. The reachability timeout is bounded by the framework budget (`req-tap-cares-collector-self-test-12`), not a KSI-specific number. The Administrivia Self-test button is a `self_test_only` `CollectionJob` per `req-tap-cares-collector-self-test-16`; KSI neither knows nor cares which run mode invoked it.
+**Execution model is framework-owned (by reference, not re-specified).** KSI implements only the pure `self_test()` hook. Everything around it is the tap-cares contract and KSI does not restate it: self-test runs as **phase 1 of a `CollectionJob`** (`req-tap-cares-collector-self-test-10`), the run-task body is the sole writer of the structured result onto `CollectionJob.self_test` (`req-tap-cares-collector-self-test-2`), and a non-runnable result fails the job through the **standard collector failure mode** (`req-tap-cares-collector-failure-mode`) — `CollectionJob` ends `failed` / `not_ready` with the self-test summary; there is no `blocked` status. The reachability timeout is bounded by the framework budget (`req-tap-cares-collector-self-test-12`), not a KSI-specific number. The Administrivia Self-test button is a `self_test_only` `CollectionJob` per `req-tap-cares-collector-self-test-16`; KSI neither knows nor cares which run mode invoked it.
 
 #### Acceptance Criteria
 
@@ -292,7 +292,7 @@ The safety denylist content moves from `skills/refresh-ksi-catalog/safety/denyli
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
 | req-fedramp-20x-ksi-collector-safety-1 | All Flags Block | Proposed | Every flag in the KSI block-class table is block-class for the KSI collector. There is no warn tier in v0; KSI's policy is that any recorded error aborts the run. | KSI policy decision; framework permits collectors to record-and-continue (see `req-tap-cares-collector-failure-mode-4`). |
-| req-fedramp-20x-ksi-collector-safety-2 | Follows Framework Failure Mode | Proposed | KSI signals failure via the framework protocol in `req-tap-cares-collector-failure-mode`: `self.record_error(...)` accumulates every detectable safety / drift flag for the run, then `run()` raises `KSICollectorError` to terminate. KSI does not set `self.summary` on the failure path; the task body falls back to the count-derived `"Failed with N error(s)"` per `req-tap-cares-collector-failure-mode-3`. On the success path KSI sets `self.summary` per `req-tap-cares-collector-failure-mode-7`. | |
+| req-fedramp-20x-ksi-collector-safety-2 | Follows Framework Failure Mode | Proposed | KSI signals failure via the framework protocol in `req-tap-cares-collector-failure-mode`: `ctx.report.error(...)` records every detectable safety / drift flag for the run, then `run()` raises `KSICollectorError` to terminate. KSI sets no summary on the failure path; core falls back to the count-derived `"Failed with N error(s)"` per `req-tap-cares-collector-failure-mode-3`. On the success path KSI sets the report summary (`ctx.report.set_summary`) per `req-tap-cares-collector-failure-mode-7`. | |
 | req-fedramp-20x-ksi-collector-safety-3 | KSI Code Vocabulary | Proposed | The block-class code table above (`SCHEMA_DRIFT`, `UNKNOWN_FIELD`, `STRUCTURAL_CAP`, `CHARACTER_CLASS`, `DENYLIST_PHRASE`, `OUTLIER_STRING_LENGTH`, `MASS_DELETION`, `UPSTREAM_OVERSIZED`, `UPSTREAM_BAD_CONTENT_TYPE`) is the KSI-specific contract; new codes require updating this spec. | |
 | req-fedramp-20x-ksi-collector-safety-4 | Denylist Ported | Proposed | The existing safety denylist content is moved into the plugin's `collectors/safety/` directory byte-for-byte. | |
 | req-fedramp-20x-ksi-collector-safety-5 | Trust Model Documented | Proposed | The spec explicitly states the HTTPS-only trust model and its limitations relative to a future git-backed fetch. | |
@@ -327,7 +327,7 @@ This drops the wave-replay machinery entirely. Empty grid (fresh install) → ev
 | req-fedramp-20x-ksi-collector-diff-2 | Compare By Code | Proposed | Themes and indicators are matched by their `code` field. | |
 | req-fedramp-20x-ksi-collector-diff-3 | Classify Each Entity | Proposed | Each entity is classified as `new` / `modified` / `unchanged` / `removed`. | |
 | req-fedramp-20x-ksi-collector-diff-4 | Deprecation Via Modification | Proposed | `removed` entities are emitted as `status = "deprecated"` modifications, not deletions. | |
-| req-fedramp-20x-ksi-collector-diff-5 | Empty Diff Is OK | Proposed | An empty diff produces no GRIFT submission and a SUCCESSFUL job. | |
+| req-fedramp-20x-ksi-collector-diff-5 | Empty Diff Is OK | Proposed | An empty diff produces no GRIFT submission and a job that closes `complete` and concludes `complete`. | |
 
 ---
 
@@ -337,7 +337,7 @@ RID: `req-fedramp-20x-ksi-collector-grift`
 
 Status: `Proposed`
 
-Each non-empty run produces exactly one GRIFT batch, submitted via `self.submit_grift(...)` (the `CollectorBase` method that wraps `grift_import` and accumulates batch IDs on the collector instance). The batch's `description_json` uses a new runtime format, **`tap.fedramp_20x_ksi.collection-v0`**, which simplifies the old `wave-v0` schema by dropping fields that don't apply at runtime.
+Each non-empty run produces exactly one GRIFT batch, submitted via `ctx.submit_grift(...)` (the run context's method that wraps `grift_import` and accounts the produced batches on the context). The batch's `description_json` uses a new runtime format, **`tap.fedramp_20x_ksi.collection-v0`**, which simplifies the old `wave-v0` schema by dropping fields that don't apply at runtime.
 
 #### `collection-v0` shape
 
@@ -369,14 +369,14 @@ Each non-empty run produces exactly one GRIFT batch, submitted via `self.submit_
 }
 ```
 
-The batch's `description_json.data` carries only **what was successfully collected and submitted**: source provenance and change counts. There is no `safety` field — every safety check is block-class (`req-fedramp-20x-ksi-collector-safety-1`), so a successful submission means *no* safety flags fired. Failed runs produce no batch at all; the structured failure detail lives in `CollectionJob.results["error"]` instead.
+The batch's `description_json.data` carries only **what was successfully collected and submitted**: source provenance and change counts. There is no `safety` field — every safety check is block-class (`req-fedramp-20x-ksi-collector-safety-1`), so a successful submission means *no* safety flags fired. Failed runs produce no batch at all; the structured failure detail lives in the run report's error diagnostics instead.
 
 Dropped fields vs the old `wave-v0`:
 
 - `commits[]` — no commit log in HTTPS fetch. Returns when the future git collector base lands (see [Future Work](#future-work)).
 - `wave.index` / `wave.filename` / `wave.is_initial` — collection runs aren't a numbered wave sequence.
 - `wave.authored_at` / `wave.authored_by` — `CollectionJob.started_at` and the run's caller-context already carry this.
-- `safety.review_required` / `safety.flags` — superseded by the per-flag block model plus `CollectionJob.results["error"]`.
+- `safety.review_required` / `safety.flags` — superseded by the per-flag block model plus the run report's error diagnostics.
 
 The batch entity_id is a fresh UUIDv7 per run. Individual theme/indicator entity_ids are the same deterministic UUIDv5 values as today (`req-fedramp-20x-ksi-collector-pin-3`), so GRIFT upsert lands changes on the existing entities rather than creating duplicates.
 
@@ -388,7 +388,7 @@ The batch entity_id is a fresh UUIDv7 per run. Individual theme/indicator entity
 | req-fedramp-20x-ksi-collector-grift-2 | collection-v0 Format | Proposed | The batch's `description_json.format` is `tap.fedramp_20x_ksi.collection-v0`. | |
 | req-fedramp-20x-ksi-collector-grift-3 | Source Provenance | Proposed | `description_json.data.source` records URL, fetched_at, content_sha256, byte_size, and the upstream `rules_version` field. | |
 | req-fedramp-20x-ksi-collector-grift-4 | Change Counts | Proposed | `description_json.data.changes` reports new/modified/deprecated counts for themes and indicators, plus catalog size before/after and deletion ratio. | |
-| req-fedramp-20x-ksi-collector-grift-5 | No Safety Field | Proposed | `description_json.data` has no `safety` field. With every safety check block-class, a successful submission means no flags fired; failed runs produce no batch. Structured failure detail lives in `CollectionJob.results["error"]`. | |
+| req-fedramp-20x-ksi-collector-grift-5 | No Safety Field | Proposed | `description_json.data` has no `safety` field. With every safety check block-class, a successful submission means no flags fired; failed runs produce no batch. Structured failure detail lives in the run report's error diagnostics. | |
 | req-fedramp-20x-ksi-collector-grift-6 | Deterministic Entity IDs | Proposed | Theme and indicator entity_ids are stable UUIDv5 derivations; re-runs upsert in place. | |
 | req-fedramp-20x-ksi-collector-grift-7 | Pinned Schema For description_json | Proposed | A JSON Schema for `collection-v0.data` ships at `plugins/fedramp_20x_ksi/collectors/pinned/collection-v0.schema.json` and the collector validates its own output against it before submission. | |
 | req-fedramp-20x-ksi-collector-grift-8 | Change-Only Submission | Proposed | The batch contains only entities classified as `new`, `modified`, or `removed` (deprecation-via-modification) — never `unchanged`. v0 does not bump observation timestamps on unchanged entities; "still observed" semantics are a future investigation (see [Future Work](#future-work)). | |
@@ -422,33 +422,33 @@ RID: `req-fedramp-20x-ksi-collector-job-result`
 
 Status: `Proposed`
 
-The KSI collector uses the existing `CollectionJob` lifecycle states (`READY`/`RUNNING`/`FAILED`/`SUCCESSFUL`) and the structured `results` field defined in `req-tap-cares-collector-job-model` (the `info` / `warn` / `error` buckets with four-field entries). No KSI-specific state, edge type, or metadata field. All structured failure surfacing flows through `self.record_error(...)` on the collector instance; all run-level successes flow through `self.record_info(...)`. Entries accumulate in `self.results` and are persisted by the task body at terminal state (see `req-tap-cares-collector-job-sole-writer`).
+The KSI collector uses the core run convention (`tap_cares/specs/spec-tap-cares-run.md`): `CollectionJob.status` (`running`/`complete`/`failed`/`abandoned`), `conclusion` (`complete`/`partial`/`failed`) and the sealed `report`, whose diagnostics keep the `info` / `warn` / `error` buckets of four-field message objects (`req-tap-cares-run-diagnostics`). No KSI-specific state, edge type, metadata field or report extension. The run declares one scope, `surface:ksi-catalog` (the upstream catalog), and ends it `complete` when the catalog was imported or found unchanged; a failure raises, so the scope is never ended better than the run went. All structured failure surfacing flows through `ctx.report.error(...)`; all run-level successes flow through `ctx.report.info(...)`. Core seals the report at the close (`req-tap-cares-run-report`).
 
 Produced-batch correlation uses the canonical contract: a run's GRIFT batches are linked by `CollectionJob --PRODUCED_BATCH--> Batch` edges, each carrying a `disposition` property ∈ {`imported`,`skipped`}, created by the task body at terminal state. There is **no `CollectionJob.grift_batches` field** — see `tap_cares/specs/spec-tap-cares-collector.md` `req-tap-cares-collector-grift-import-6` / `req-tap-cares-collector-job-model-20` and `tap_grid/specs/spec-grid-edge.md` `req-grid-edge-produced-batch`. "Which batch did this run produce" is answered by traversing the `PRODUCED_BATCH` edge, not by reading a field.
 
 #### Successful run (no changes)
 
-- `status = SUCCESSFUL`
-- `summary` = `"No changes — already up to date (<N> indicators)."` (collector-set at end of `run()`).
+- `status = complete`, `conclusion = complete`
+- report `summary` = `"No changes — already up to date (<N> indicators)."` (collector-set at end of `run()`).
 - no `PRODUCED_BATCH` edges (the empty diff submits no GRIFT batch).
-- `results["info"]` contains entries for: `RUN_STARTED`, `UPSTREAM_FETCHED`, `DIFF_EMPTY`, `RUN_COMPLETED`.
-- `results["error"]` empty.
+- report `info` diagnostics contain: `RUN_STARTED`, `UPSTREAM_FETCHED`, `DIFF_EMPTY`, `RUN_COMPLETED`.
+- no `error` diagnostics.
 
 #### Successful run (changes submitted)
 
-- `status = SUCCESSFUL`
-- `summary` carries a collector-authored one-liner describing the import (counts of new / modified / deprecated indicators and themes plus imported batch count). See `_summarize_import` in `ksi_catalog.py`.
+- `status = complete`, `conclusion = complete`
+- report `summary` carries a collector-authored one-liner describing the import (counts of new / modified / deprecated indicators and themes plus imported batch count). See `_summarize_import` in `ksi_catalog.py`.
 - exactly one `CollectionJob --PRODUCED_BATCH--> Batch` edge with `disposition = imported`, pointing at the single `Batch` this run produced.
-- `results["info"]` contains entries for: `RUN_STARTED`, `UPSTREAM_FETCHED`, `DIFF_COMPUTED` (with counts in context), `GRIFT_SUBMITTED` (with batch entity_id in context), `RUN_COMPLETED`.
-- `results["error"]` empty.
+- report `info` diagnostics contain: `RUN_STARTED`, `UPSTREAM_FETCHED`, `DIFF_COMPUTED` (with counts in context), `GRIFT_SUBMITTED` (with batch entity_id in context), `RUN_COMPLETED`.
+- no `error` diagnostics.
 
 #### Failed run
 
-- `status = FAILED`
-- `summary` carries the count-derived one-liner (`"Failed with N error(s)"`) computed by the task body from `len(results["error"])` — KSI does not set `self.summary` on the failure path. See `req-tap-cares-collector-failure-mode-3`.
+- `status = failed`, `conclusion = failed`, `conclusion_reason = error`
+- report `summary` carries the count-derived one-liner (`"Failed with N error(s)"`) computed by core from the error diagnostics — KSI sets no summary on the failure path. See `req-tap-cares-collector-failure-mode-3`.
 - no `PRODUCED_BATCH` edges — KSI aborts before `submit_grift`, so nothing reached the grid.
-- `results["error"]` contains one entry per flag raised, each with its own `site` UUIDv7, `code`, `message`, and `context` (the dict of relevant counts, fragments, or paths into the source document — collector's call what's useful for the investigator). Schema-drift runs in particular accumulate one entry per `iter_errors` validation failure so a single run surfaces every drift site rather than only the first.
-- `results["info"]` may contain partial-run breadcrumbs (`RUN_STARTED`, `UPSTREAM_FETCHED`) for runs that got past initial steps before failing.
+- the report's `error` diagnostics hold one entry per flag raised, each with its own `site` UUIDv7, `code`, `message`, and `context` (the dict of relevant counts, fragments, or paths into the source document — collector's call what's useful for the investigator). Schema-drift runs in particular accumulate one entry per `iter_errors` validation failure so a single run surfaces every drift site rather than only the first.
+- the `info` diagnostics may contain partial-run breadcrumbs (`RUN_STARTED`, `UPSTREAM_FETCHED`) for runs that got past initial steps before failing.
 
 #### Result event vocabulary (v0)
 
@@ -479,13 +479,13 @@ The `warn` bucket is unused by the v0 KSI collector — every safety flag is blo
 
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
-| req-fedramp-20x-ksi-collector-job-result-1 | No New Status States | Proposed | The KSI collector uses only the existing `READY`/`RUNNING`/`FAILED`/`SUCCESSFUL` states. | |
-| req-fedramp-20x-ksi-collector-job-result-2 | Successful Empty | Proposed | A run that detects no changes still succeeds; no `PRODUCED_BATCH` edge is created; `results["info"]` records `DIFF_EMPTY`. | |
-| req-fedramp-20x-ksi-collector-job-result-3 | Block → FAILED | Proposed | Any block flag fails the job. `record_error` is called for every flag raised; the failure `summary` is the count-derived one-liner produced by the task body (see `req-tap-cares-collector-failure-mode-3`). | |
+| req-fedramp-20x-ksi-collector-job-result-1 | No New Status States | Proposed | The KSI collector uses only the core run states and conclusions (`req-tap-cares-run-lifecycle`, `req-tap-cares-run-conclusion`), and declares its one scope `surface:ksi-catalog`. | |
+| req-fedramp-20x-ksi-collector-job-result-2 | Successful Empty | Proposed | A run that detects no changes still concludes `complete`; no `PRODUCED_BATCH` edge is created; the report's `info` diagnostics record `DIFF_EMPTY`. | |
+| req-fedramp-20x-ksi-collector-job-result-3 | Block → failed | Proposed | Any block flag fails the job. `ctx.report.error` is called for every flag raised; the failure `summary` is the count-derived one-liner produced by core (see `req-tap-cares-collector-failure-mode-3`). | |
 | req-fedramp-20x-ksi-collector-job-result-4 | Vocabulary Documented | Proposed | The v0 event vocabulary above is the contract; new codes require updating the spec. | |
-| req-fedramp-20x-ksi-collector-job-result-5 | Site UUIDs Unique Per Callsite | Proposed | Each `record_*` call in the KSI collector code has a hardcoded UUIDv7 `site` value; the repo-wide uniqueness test (`req-tap-cares-collector-job-model-15`) covers KSI callsites. | |
+| req-fedramp-20x-ksi-collector-job-result-5 | Site UUIDs Unique Per Callsite | Proposed | Each diagnostic call (`ctx.report.info` / `error`) in the KSI collector code has a hardcoded UUIDv7 `site` value; the repo-wide uniqueness test (`req-tap-cares-collector-job-model-15`) covers KSI callsites. | |
 | req-fedramp-20x-ksi-collector-job-result-6 | Warn Bucket Unused | Proposed | The KSI collector emits no `warn`-level entries in v0; all safety flags are block-class. | |
-| req-fedramp-20x-ksi-collector-job-result-7 | Success summary authored | Implemented | The KSI collector sets `self.summary` at the end of every successful run with a compact human-readable description: the empty-diff branch writes `"No changes — already up to date (<N> indicators)."`; the import branch writes a counts summary built by `_summarize_import` (indicators added/modified/deprecated, themes, imported batches). The CARES "Summary" column renders this verbatim. | Follows `req-tap-cares-collector-failure-mode-7`. |
+| req-fedramp-20x-ksi-collector-job-result-7 | Success summary authored | Implemented | The KSI collector sets the report summary (`ctx.report.set_summary`) at the end of every successful run with a compact human-readable description: the empty-diff branch writes `"No changes — already up to date (<N> indicators)."`; the import branch writes a counts summary built by `_summarize_import` (indicators added/modified/deprecated, themes, imported batches). The CARES "Summary" column renders this verbatim. | Follows `req-tap-cares-collector-failure-mode-7`. |
 | req-fedramp-20x-ksi-collector-job-result-7 | Standard Observability | Proposed | The job is queryable through standard `tap_cares` surfaces; no KSI-specific reporting plumbing. | |
 
 ---

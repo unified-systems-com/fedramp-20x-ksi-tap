@@ -10,15 +10,17 @@ Pipeline:
     5. compute the new / modified / removed diff
     6. check mass-deletion threshold                  (req-...-collector-mass-deletion)
     7. assemble one GRIFT batch carrying only changes (req-...-collector-grift)
-    8. submit via self.submit_grift
+    8. submit via ctx.submit_grift
 
-Each pipeline stage emits structured events into `self.results` via
-`self.record_info` / `self.record_error`. The task body persists the full
-accumulator to `CollectionJob.results` at terminal state. Block-class flags
-record an error and raise `KSICollectorError`; the task body then writes
-the FAILED terminal patch. At the end of every successful run the
-collector writes a human-readable one-liner to `self.summary` describing
-what landed (imported counts, "no changes", etc.).
+The collector reports only through the run context core hands it
+(`run(self, ctx)`, req-tap-cares-run-report). The run declares one scope,
+`surface:ksi-catalog` (the upstream catalog it reads), and ends it `complete`
+when the catalog was imported or found unchanged. Each pipeline stage records
+diagnostics on `ctx.report`. Block-class flags record an error diagnostic and
+raise `KSICollectorError`, so core closes the run `failed` with everything the
+report already holds. At the end of every successful run the collector sets a
+human-readable one-line summary on the report describing what landed
+(imported counts, "no changes", etc.).
 
 The collector is HTTPS-only in v0; provenance posture is documented in the
 spec's Runtime Safety Model section. A future `GitCollectorBase` will recover
@@ -36,7 +38,7 @@ import urllib.request
 from collections.abc import Iterable
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID, uuid5, uuid7
 
 import jsonschema
@@ -52,7 +54,11 @@ from tap_cares.collectors import (
     check_fail,
     check_pass,
 )
+from tap_cares.run_report import Scope
 from tap_grid.grift.upgrade import build_header
+
+if TYPE_CHECKING:
+    from tap_cares.run_context import CollectionContext
 
 # ---------------------------------------------------------------------------
 # Pinned assets and constants
@@ -84,6 +90,9 @@ _BAD_CONTROL_RE = re.compile(r"[\x00-\x08\x0B-\x1F\x7F]")
 
 COLLECTION_FORMAT = "tap.fedramp_20x_ksi.collection-v0"
 
+# The one unit of work a run declares: the upstream KSI catalog (req-tap-cares-run-conclusion).
+CATALOG_SCOPE = Scope("surface", "ksi-catalog")
+
 # Site UUIDv7 per record_* callsite. Hardcoded; the repo-wide uniqueness
 # test (tap_cares.tests.test_results_site_uniqueness) asserts no two callsites
 # in the codebase share a UUID.
@@ -109,13 +118,10 @@ _SITE_UPSTREAM_FETCH_FAILED = "f2b4"
 class KSICollectorError(Exception):
     """A block-class safety flag fired during collection.
 
-    Raised from `_abort()` after structured error detail is recorded into
-    `self.results["error"]`. The `run_collector` task body catches the
-    exception and writes the FAILED terminal patch to `CollectionJob`
-    (status, finished_at, summary, results, self_test) plus any
-    PRODUCED_BATCH edges for batches produced before the abort. The task body
-    derives the failure summary from the recorded errors when this collector
-    does not set `self.summary` directly.
+    Raised from `_abort()` after the structured error is recorded as an error
+    diagnostic on the run report. Core closes the run `failed` / `error`,
+    keeping every diagnostic the report holds, plus any PRODUCED_BATCH edges
+    for batches produced before the abort (req-tap-cares-run-report-3).
     """
 
 
@@ -322,17 +328,18 @@ class KSICollector(CollectorBase):
             docs=docs,
         )
 
-    def run(self) -> None:
-        self.record_info(_SITE_RUN_STARTED, "RUN_STARTED", "KSI catalog collection started.")
-        body, content_sha256, byte_size = self._fetch_upstream_bytes()
-        source = self._parse_and_validate(body, content_sha256, byte_size)
-        self._check_safety(source)
+    def run(self, ctx: CollectionContext) -> None:
+        ctx.report.declare_scopes([CATALOG_SCOPE])
+        ctx.report.info(_SITE_RUN_STARTED, "RUN_STARTED", "KSI catalog collection started.")
+        body, content_sha256, byte_size = self._fetch_upstream_bytes(ctx)
+        source = self._parse_and_validate(ctx, body, content_sha256, byte_size)
+        self._check_safety(ctx, source)
         prior = self._read_grid_state()
-        diff = self._compute_diff(source, prior)
-        self._check_mass_deletion(diff, prior)
+        diff = self._compute_diff(ctx, source, prior)
+        self._check_mass_deletion(ctx, diff, prior)
 
         if self._diff_is_empty(diff):
-            self.record_info(
+            ctx.report.info(
                 _SITE_DIFF_EMPTY,
                 "DIFF_EMPTY",
                 "Upstream matches grid; nothing to import.",
@@ -340,7 +347,7 @@ class KSICollector(CollectorBase):
                     "catalog_size": len(prior["indicators"]),
                 },
             )
-            self.summary = (
+            ctx.report.set_summary(
                 f"No changes — already up to date ({len(prior['indicators'])} indicators)."
             )
         else:
@@ -351,8 +358,8 @@ class KSICollector(CollectorBase):
                 byte_size=byte_size,
                 prior_indicator_count=len(prior["indicators"]),
             )
-            result = self.submit_grift(document)
-            self.record_info(
+            result = ctx.submit_grift(document)
+            ctx.report.info(
                 _SITE_GRIFT_SUBMITTED,
                 "GRIFT_SUBMITTED",
                 f"GRIFT batch submitted ({result.counts.batches_imported} imported, "
@@ -362,16 +369,16 @@ class KSICollector(CollectorBase):
                     "skipped": [str(b.batch_entity_id) for b in result.skipped_batches],
                 },
             )
-            self.summary = self._summarize_import(diff, result)
+            ctx.report.set_summary(self._summarize_import(diff, result))
 
-        self.record_info(_SITE_RUN_COMPLETED, "RUN_COMPLETED", "KSI catalog collection complete.")
-        # On exception: KSICollectorError propagates with self.results["error"]
-        # populated; the run_collector task body catches, derives a count-based
-        # summary, and persists the FAILED terminal patch.
+        ctx.report.scope_done(CATALOG_SCOPE, "complete")
+        ctx.report.info(_SITE_RUN_COMPLETED, "RUN_COMPLETED", "KSI catalog collection complete.")
+        # On exception: KSICollectorError propagates with its error diagnostics on
+        # ctx.report; core closes the run failed and keeps them.
 
     # -- Pipeline stages -----------------------------------------------------
 
-    def _fetch_upstream_bytes(self) -> tuple[bytes, str, int]:
+    def _fetch_upstream_bytes(self, ctx: CollectionContext) -> tuple[bytes, str, int]:
         """Fetch the upstream JSON over HTTPS. Returns (body, sha256_hex, byte_size).
 
         Test overrides should replace this method.
@@ -382,6 +389,7 @@ class KSICollector(CollectorBase):
                 ctype = (resp.headers.get("Content-Type") or "").split(";", 1)[0].strip().lower()
                 if ctype not in ("application/json", "text/plain", "text/json"):
                     self._abort(
+                        ctx,
                         _SITE_UPSTREAM_BAD_CONTENT_TYPE,
                         "UPSTREAM_BAD_CONTENT_TYPE",
                         f"Upstream returned Content-Type {ctype!r}; expected application/json.",
@@ -391,6 +399,7 @@ class KSICollector(CollectorBase):
                 body = resp.read(MAX_SOURCE_BYTES + 1)
         except urllib.error.URLError as exc:
             self._abort(
+                ctx,
                 _SITE_UPSTREAM_FETCH_FAILED,
                 "UPSTREAM_FETCH_FAILED",
                 f"Upstream fetch failed: {type(exc).__name__}: {exc}",
@@ -399,6 +408,7 @@ class KSICollector(CollectorBase):
 
         if len(body) > MAX_SOURCE_BYTES:
             self._abort(
+                ctx,
                 _SITE_UPSTREAM_OVERSIZED,
                 "UPSTREAM_OVERSIZED",
                 f"Upstream body {len(body)} bytes exceeds cap {MAX_SOURCE_BYTES}.",
@@ -406,7 +416,7 @@ class KSICollector(CollectorBase):
             )
 
         sha256 = hashlib.sha256(body).hexdigest()
-        self.record_info(
+        ctx.report.info(
             _SITE_UPSTREAM_FETCHED,
             "UPSTREAM_FETCHED",
             f"Fetched {len(body)} bytes from upstream.",
@@ -418,11 +428,12 @@ class KSICollector(CollectorBase):
         )
         return body, sha256, len(body)
 
-    def _parse_and_validate(self, body: bytes, content_sha256: str, byte_size: int) -> dict[str, Any]:
+    def _parse_and_validate(self, ctx: CollectionContext, body: bytes, content_sha256: str, byte_size: int) -> dict[str, Any]:
         try:
             source = json.loads(body.decode("utf-8"))
         except (json.JSONDecodeError, UnicodeDecodeError) as exc:
             self._abort(
+                ctx,
                 _SITE_SCHEMA_DRIFT,
                 "SCHEMA_DRIFT",
                 f"Upstream is not valid JSON: {exc}",
@@ -436,9 +447,11 @@ class KSICollector(CollectorBase):
         # picture in one cycle instead of forcing iterative whack-a-mole.
         validator = jsonschema.Draft202012Validator(schema)
         schema_errors = list(validator.iter_errors(source))
+        recorded = 0
         for exc in schema_errors:
             path = self._jsonpath(exc.absolute_path)
-            self.record_error(
+            recorded += 1
+            ctx.report.error(
                 _SITE_SCHEMA_DRIFT,
                 "SCHEMA_DRIFT",
                 f"Upstream failed pinned-schema validation at {path}: {exc.message}",
@@ -453,33 +466,31 @@ class KSICollector(CollectorBase):
         allowed_top = set(schema.get("properties", {}).keys())
         extras = set(source.keys()) - allowed_top
         if extras:
-            self.record_error(
+            recorded += 1
+            ctx.report.error(
                 _SITE_UNKNOWN_FIELD,
                 "UNKNOWN_FIELD",
                 f"Upstream contains unknown top-level keys: {sorted(extras)}",
                 message_data={"unknown_keys": sorted(extras)},
             )
 
-        # Raise once after the full sweep so the task body's terminal patch carries
-        # every recorded error. The count-based failure summary is derived from
-        # self.results["error"] at terminal write time.
-        if self.results["error"]:
-            raise KSICollectorError(
-                f"Upstream failed pinned-schema validation with {len(self.results['error'])} error(s)."
-            )
+        # Raise once after the full sweep so the report carries every recorded error.
+        if recorded:
+            raise KSICollectorError(f"Upstream failed pinned-schema validation with {recorded} error(s).")
 
         return source
 
-    def _check_safety(self, source: dict[str, Any]) -> None:
-        self._check_structural_caps(source)
-        self._check_character_classes(source)
-        self._check_denylist(source)
-        self._check_outliers(source)
+    def _check_safety(self, ctx: CollectionContext, source: dict[str, Any]) -> None:
+        self._check_structural_caps(ctx, source)
+        self._check_character_classes(ctx, source)
+        self._check_denylist(ctx, source)
+        self._check_outliers(ctx, source)
 
-    def _check_structural_caps(self, source: dict[str, Any]) -> None:
+    def _check_structural_caps(self, ctx: CollectionContext, source: dict[str, Any]) -> None:
         ksi = source.get("KSI", {})
         if len(ksi) > MAX_THEMES:
             self._abort(
+                ctx,
                 _SITE_STRUCTURAL_CAP,
                 "STRUCTURAL_CAP",
                 f"Catalog has {len(ksi)} themes; cap is {MAX_THEMES}.",
@@ -489,6 +500,7 @@ class KSICollector(CollectorBase):
             indicators = theme.get("indicators", {})
             if len(indicators) > MAX_INDICATORS_PER_THEME:
                 self._abort(
+                    ctx,
                     _SITE_STRUCTURAL_CAP,
                     "STRUCTURAL_CAP",
                     f"Theme {theme_key} has {len(indicators)} indicators; cap is {MAX_INDICATORS_PER_THEME}.",
@@ -502,6 +514,7 @@ class KSICollector(CollectorBase):
         for path, arr in _walk_arrays(source):
             if len(arr) > MAX_ARRAY_LEN:
                 self._abort(
+                    ctx,
                     _SITE_STRUCTURAL_CAP,
                     "STRUCTURAL_CAP",
                     f"{path}: array length {len(arr)} exceeds cap {MAX_ARRAY_LEN}.",
@@ -510,16 +523,18 @@ class KSICollector(CollectorBase):
         for path, text in _walk_strings(source):
             if len(text) > MAX_STRING_LEN:
                 self._abort(
+                    ctx,
                     _SITE_STRUCTURAL_CAP,
                     "STRUCTURAL_CAP",
                     f"{path}: string length {len(text)} exceeds cap {MAX_STRING_LEN}.",
                     context={"observed": len(text), "cap": MAX_STRING_LEN, "path": path},
                 )
 
-    def _check_character_classes(self, source: dict[str, Any]) -> None:
+    def _check_character_classes(self, ctx: CollectionContext, source: dict[str, Any]) -> None:
         for path, text in _walk_strings(source):
             if _BIDI_OVERRIDE_RE.search(text):
                 self._abort(
+                    ctx,
                     _SITE_CHARACTER_CLASS,
                     "CHARACTER_CLASS",
                     f"{path}: contains Unicode BiDi override character.",
@@ -527,13 +542,14 @@ class KSICollector(CollectorBase):
                 )
             if _BAD_CONTROL_RE.search(text):
                 self._abort(
+                    ctx,
                     _SITE_CHARACTER_CLASS,
                     "CHARACTER_CLASS",
                     f"{path}: contains control character outside \\t and \\n.",
                     context={"path": path, "violation": "bad_control"},
                 )
 
-    def _check_denylist(self, source: dict[str, Any]) -> None:
+    def _check_denylist(self, ctx: CollectionContext, source: dict[str, Any]) -> None:
         denylist = _load_denylist()
         ksi = source.get("KSI", {})
         for rule_name, rule in denylist.items():
@@ -552,6 +568,7 @@ class KSICollector(CollectorBase):
                         if re.search(pat, text, re.IGNORECASE):
                             snippet = text[:80].replace("\n", "\\n")
                             self._abort(
+                                ctx,
                                 _SITE_DENYLIST_PHRASE,
                                 "DENYLIST_PHRASE",
                                 f"{path}: matches denylist rule {rule_name!r}.",
@@ -565,7 +582,7 @@ class KSICollector(CollectorBase):
                     except re.error:
                         continue
 
-    def _check_outliers(self, source: dict[str, Any]) -> None:
+    def _check_outliers(self, ctx: CollectionContext, source: dict[str, Any]) -> None:
         """Block when a single string field is dramatically longer than its peers.
 
         Computes, per path-prefix (everything except the trailing array index),
@@ -597,6 +614,7 @@ class KSICollector(CollectorBase):
                     and len(text) > mean * OUTLIER_LENGTH_MULTIPLIER
                 ):
                     self._abort(
+                        ctx,
                         _SITE_OUTLIER_STRING_LENGTH,
                         "OUTLIER_STRING_LENGTH",
                         f"{path}: length {len(text)} exceeds {OUTLIER_LENGTH_MULTIPLIER}× group mean "
@@ -684,6 +702,7 @@ class KSICollector(CollectorBase):
 
     def _compute_diff(
         self,
+        ctx: CollectionContext,
         source: dict[str, Any],
         prior: dict[str, dict[str, dict[str, Any]]],
     ) -> dict[str, Any]:
@@ -710,7 +729,7 @@ class KSICollector(CollectorBase):
             "new_themes_count": len(new_themes),
             "theme_lookup": theme_lookup,
         }
-        self.record_info(
+        ctx.report.info(
             _SITE_DIFF_COMPUTED,
             "DIFF_COMPUTED",
             (
@@ -742,6 +761,7 @@ class KSICollector(CollectorBase):
 
     def _check_mass_deletion(
         self,
+        ctx: CollectionContext,
         diff: dict[str, Any],
         prior: dict[str, dict[str, dict[str, Any]]],
     ) -> None:
@@ -752,6 +772,7 @@ class KSICollector(CollectorBase):
         ratio = deprecated / live
         if ratio > MASS_DELETION_THRESHOLD:
             self._abort(
+                ctx,
                 _SITE_MASS_DELETION,
                 "MASS_DELETION",
                 f"Deprecation ratio {ratio:.1%} exceeds {MASS_DELETION_THRESHOLD:.0%} threshold "
@@ -891,7 +912,7 @@ class KSICollector(CollectorBase):
     # -- Helpers -------------------------------------------------------------
 
     def _summarize_import(self, diff: dict[str, Any], result: Any) -> str:
-        """Compose the at-a-glance summary written to `self.summary` on a successful import.
+        """Compose the at-a-glance report summary for a successful import.
 
         Reads the diff's added/modified/removed counts and the GRIFT import
         result. Keeps the format compact so the CARES Summary column can show
@@ -932,15 +953,14 @@ class KSICollector(CollectorBase):
             batch_part += f" ({skipped} skipped)"
         return f"Imported {batch_part} — indicators: {ind}{theme_suffix}."
 
-    def _abort(self, site: str, code: str, message: str, *, context: dict[str, Any] | None = None) -> None:
+    def _abort(self, ctx: CollectionContext, site: str, code: str, message: str, *, context: dict[str, Any] | None = None) -> None:
         """Record a block-class flag and raise KSICollectorError to halt the run.
 
         Follows the framework failure protocol (req-tap-cares-collector-failure-mode):
-        record the structured error and raise. The task body derives the
-        failure `summary` from the count of recorded errors when this
-        collector does not set `self.summary` directly.
+        record the structured error diagnostic and raise; core closes the run
+        failed and keeps the report.
         """
-        self.record_error(site, code, message, message_data=context)
+        ctx.report.error(site, code, message, message_data=context)
         raise KSICollectorError(message)
 
     @staticmethod

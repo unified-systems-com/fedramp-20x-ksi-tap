@@ -23,7 +23,8 @@ from tap_plugin.fedramp_20x_ksi.collectors.ksi_catalog import (
     KSICollector,
 )
 
-from tap_cares.models import CollectionJob, CollectionJobStatus, Collector
+from tap_cares.models import CollectionJob, Collector
+from tap_cares.tests.fakes import codes, report_summary
 from tap_cares.registry import collector_registry, reconcile_collector_nodes, register_collector
 from tap_cares.services import run_collection
 from tap_cares.tests.fakes import fake_config, seed_test_configurations
@@ -55,12 +56,12 @@ def _make_collector_with_fixture(doc: dict | None = None):
     size = len(body)
 
     class _FixtureKSICollector(KSICollector):
-        def _fetch_upstream_bytes(self) -> tuple[bytes, str, int]:
+        def _fetch_upstream_bytes(self, ctx) -> tuple[bytes, str, int]:
             from tap_plugin.fedramp_20x_ksi.collectors.ksi_catalog import (
                 _SITE_UPSTREAM_FETCHED,
             )
 
-            self.record_info(
+            ctx.report.info(
                 _SITE_UPSTREAM_FETCHED,
                 "UPSTREAM_FETCHED",
                 f"Fetched {size} bytes from fixture.",
@@ -174,19 +175,19 @@ class TestHappyPathFreshInstall:
         col = _register_and_fetch(cls)
         job = run_collection(col)
         job.refresh_from_db()
-        assert job.status == CollectionJobStatus.SUCCESSFUL
+        assert (job.status, job.conclusion) == ("complete", "complete")
         # On a fresh import the collector writes a human-readable summary
         # describing what landed.
-        assert "Imported" in job.summary
-        assert "indicators" in job.summary
+        assert "Imported" in report_summary(job)
+        assert "indicators" in report_summary(job)
         assert len(produced_batches(job.entity_id)["imported"]) == 1
-        codes = [e["message_code"] for e in job.results["info"]]
-        assert "RUN_STARTED" in codes
-        assert "UPSTREAM_FETCHED" in codes
-        assert "DIFF_COMPUTED" in codes
-        assert "GRIFT_SUBMITTED" in codes
-        assert "RUN_COMPLETED" in codes
-        assert job.results["error"] == []
+        info_codes = codes(job, "info")
+        assert "RUN_STARTED" in info_codes
+        assert "UPSTREAM_FETCHED" in info_codes
+        assert "DIFF_COMPUTED" in info_codes
+        assert "GRIFT_SUBMITTED" in info_codes
+        assert "RUN_COMPLETED" in info_codes
+        assert codes(job, "error") == []
 
     def test_ctl_section_is_tolerated(self, isolate_collector_registry):
         # FedRAMP added a top-level CTL (organization-defined-parameter baseline)
@@ -201,8 +202,8 @@ class TestHappyPathFreshInstall:
         col = _register_and_fetch(cls)
         job = run_collection(col)
         job.refresh_from_db()
-        assert job.status == CollectionJobStatus.SUCCESSFUL
-        assert job.results["error"] == []
+        assert (job.status, job.conclusion) == ("complete", "complete")
+        assert codes(job, "error") == []
 
     def test_themes_and_indicators_land_on_grid(self, isolate_collector_registry):
         from tap_plugin.fedramp_20x_ksi.models import KsiIndicator, KsiTheme
@@ -246,15 +247,15 @@ class TestEmptyDiff:
 
         first = run_collection(col)
         first.refresh_from_db()
-        assert first.status == CollectionJobStatus.SUCCESSFUL
+        assert (first.status, first.conclusion) == ("complete", "complete")
 
         second = run_collection(col)
         second.refresh_from_db()
-        assert second.status == CollectionJobStatus.SUCCESSFUL
+        assert (second.status, second.conclusion) == ("complete", "complete")
         assert produced_batches(second.entity_id)["imported"] == []
-        codes = [e["message_code"] for e in second.results["info"]]
-        assert "DIFF_EMPTY" in codes
-        assert "GRIFT_SUBMITTED" not in codes
+        info_codes = codes(second, "info")
+        assert "DIFF_EMPTY" in info_codes
+        assert "GRIFT_SUBMITTED" not in info_codes
 
 
 # ---------------------------------------------------------------------------
@@ -274,17 +275,18 @@ class TestBlockFlags:
         col = _register_and_fetch(cls)
         job = run_collection(col)
         job.refresh_from_db()
-        assert job.status == CollectionJobStatus.FAILED
+        assert job.status == "failed"
         assert produced_batches(job.entity_id)["imported"] == []
-        codes = [e["message_code"] for e in job.results["error"]]
-        assert expected_code in codes, f"Expected {expected_code} in {codes}"
-        assert job.summary
+        error_codes = codes(job, "error")
+        assert expected_code in error_codes, f"Expected {expected_code} in {error_codes}"
+        assert job.conclusion == "failed" and job.conclusion_reason == "error"
         return job
 
     def test_bad_content_type(self, isolate_collector_registry):
         class _BadCT(KSICollector):
-            def _fetch_upstream_bytes(self):
+            def _fetch_upstream_bytes(self, ctx):
                 self._abort(
+                    ctx,
                     ksi_module._SITE_UPSTREAM_BAD_CONTENT_TYPE,
                     "UPSTREAM_BAD_CONTENT_TYPE",
                     "fixture: bad content type",
@@ -295,8 +297,9 @@ class TestBlockFlags:
 
     def test_oversized(self, isolate_collector_registry):
         class _Oversized(KSICollector):
-            def _fetch_upstream_bytes(self):
+            def _fetch_upstream_bytes(self, ctx):
                 self._abort(
+                    ctx,
                     ksi_module._SITE_UPSTREAM_OVERSIZED,
                     "UPSTREAM_OVERSIZED",
                     "fixture: oversized",
@@ -321,9 +324,9 @@ class TestBlockFlags:
         col = _register_and_fetch(cls)
         job = run_collection(col)
         job.refresh_from_db()
-        assert job.status == CollectionJobStatus.FAILED
-        codes = [e["message_code"] for e in job.results["error"]]
-        assert any(c in codes for c in ("UNKNOWN_FIELD", "SCHEMA_DRIFT"))
+        assert job.status == "failed"
+        error_codes = codes(job, "error")
+        assert any(c in error_codes for c in ("UNKNOWN_FIELD", "SCHEMA_DRIFT"))
 
     def test_structural_cap_themes(self, isolate_collector_registry):
         doc = _load_fixture()
@@ -373,9 +376,9 @@ class TestBlockFlags:
         col = _register_and_fetch(cls2)
         second = run_collection(col)
         second.refresh_from_db()
-        assert second.status == CollectionJobStatus.FAILED
-        codes = [e["message_code"] for e in second.results["error"]]
-        assert "MASS_DELETION" in codes
+        assert second.status == "failed"
+        error_codes = codes(second, "error")
+        assert "MASS_DELETION" in error_codes
 
 
 # ---------------------------------------------------------------------------
@@ -411,4 +414,4 @@ def test_live_fetch_round_trip(isolate_collector_registry):
     # source of truth here.
     job = run_collection(col)
     job.refresh_from_db()
-    assert job.status in (CollectionJobStatus.SUCCESSFUL, CollectionJobStatus.FAILED)
+    assert job.status in ("complete", "failed")
