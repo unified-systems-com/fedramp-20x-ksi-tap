@@ -88,6 +88,78 @@ def initial_display_statement(ind_node: dict[str, Any]) -> str:
     return ind_node.get("description") or ""
 
 
+def node_entity(n: dict[str, Any]) -> dict[str, Any]:
+    """A search result node's spine fields, in either result shape.
+
+    Gryphon results arrive either enveloped (`{"entity": {...}, "node": {...}}`) or flat
+    (spine fields at the top level, body under `data`), which is what the current core
+    returns. The compliance view's JS already reads both (`spine()` in
+    panel-ksi-compliance.js). The shape is chosen by which key is present, never by
+    truthiness, and anything that is neither shape reads as empty (fail closed).
+    """
+    if "entity" in n:
+        ent = n["entity"]
+        return ent if isinstance(ent, dict) else {}
+    return n if "entity_id" in n else {}
+
+
+def node_body(n: dict[str, Any]) -> dict[str, Any]:
+    """A search result node's model fields: `node` when enveloped, `data` when flat."""
+    if "entity" in n:
+        body = n.get("node")
+    elif "entity_id" in n:
+        body = n.get("data")
+    else:
+        body = None
+    return body if isinstance(body, dict) else {}
+
+
+def edge_body(e: dict[str, Any]) -> dict[str, Any]:
+    """A search result edge's fields: `edge` when enveloped, the edge itself when flat."""
+    if "edge" in e:
+        body = e["edge"]
+        return body if isinstance(body, dict) else {}
+    return e if "edge_type" in e else {}
+
+
+def force_for_class(ind_node: dict[str, Any], cls: str) -> str | None:
+    """The requirement's force (e.g. "MUST", "MAY") at one class, or None when unobserved.
+
+    With per-class levels, it is that level's own `force` (null when the level sends none,
+    or when the class has no level); there is no fallback to the indicator. Without
+    levels, it is the indicator's top-level `force`. Nothing is invented. Mirrors
+    forceForClass in panel-ksi-compliance.js (req-ksi-compview-force, req-ksi-profile-force).
+    """
+    cv = ind_node.get("class_variants") or {}
+    if cv:
+        level = cv.get(cls)
+        return (level or {}).get("force") if isinstance(level, dict) else None
+    return ind_node.get("force")
+
+
+def class_rows(ind_node: dict[str, Any]) -> list[dict[str, Any]]:
+    """One row per applicable class: its label, force and display statement.
+
+    The statement is the class level's own when it has one, else the indicator's (the same
+    display rule as initial_display_statement); force comes from force_for_class.
+    """
+    cv = ind_node.get("class_variants") or {}
+    indicator_statement = ind_node.get("description") or ""
+    rows = []
+    for cls in ind_node.get("classes") or []:
+        level = cv.get(cls) if isinstance(cv.get(cls), dict) else {}
+        own = level.get("statement")
+        rows.append(
+            {
+                "key": cls,
+                "label": CLASS_LABELS.get(cls, cls.upper()),
+                "force": force_for_class(ind_node, cls),
+                "statement": own if own is not None else indicator_statement,
+            }
+        )
+    return rows
+
+
 class KsiIndicatorProfilePanelType:
     """Panel type for the FedRAMP 20x KSI indicator profile page."""
 
@@ -146,8 +218,8 @@ class KsiIndicatorProfilePanelType:
         indicator = None
         theme = None
         for n in nodes:
-            etype = n.get("entity", {}).get("entity_type", "")
-            eid = n.get("entity", {}).get("entity_id", "")
+            etype = node_entity(n).get("entity_type", "")
+            eid = str(node_entity(n).get("entity_id", ""))
             if eid == entity_id:
                 indicator = n
             elif etype == "fedramp_20x_ksi__ksi_theme":
@@ -156,10 +228,10 @@ class KsiIndicatorProfilePanelType:
         if indicator is None:
             return {"ksi_error": "Indicator not found.", "ksi": None}
 
-        ind_node = indicator.get("node", {})
-        ind_entity = indicator.get("entity", {})
-        theme_node = theme.get("node", {}) if theme else {}
-        theme_entity = theme.get("entity", {}) if theme else {}
+        ind_node = node_body(indicator)
+        ind_entity = node_entity(indicator)
+        theme_node = node_body(theme) if theme else {}
+        theme_entity = node_entity(theme) if theme else {}
 
         has_variants = bool(ind_node.get("class_variants"))
 
@@ -171,6 +243,7 @@ class KsiIndicatorProfilePanelType:
             "code": ind_node.get("code", ""),
             "name": ind_node.get("name", ""),
             "description": ind_node.get("description") or "",
+            "force": ind_node.get("force"),
             "classes": ind_node.get("classes", []),
             "class_variants": ind_node.get("class_variants"),
             "has_variants": has_variants,
@@ -197,6 +270,7 @@ class KsiIndicatorProfilePanelType:
             "ksi": ksi,
             "ksi_display_statement": display_statement,
             "ksi_class_info": class_info,
+            "ksi_class_rows": class_rows(ind_node),
             "ksi_variants_json": (safe_json(ksi["class_variants"]) if has_variants else "null"),
             "ksi_findings_json": safe_json(findings_rows),
             "ksi_findings_count": len(findings_rows),
@@ -241,15 +315,14 @@ def _load_findings_rows(indicator_entity_id: str) -> list[dict[str, Any]]:
 
     nodes_by_id: dict[str, dict[str, Any]] = {}
     for n in nodes:
-        ent = n.get("entity") or {}
-        eid = ent.get("entity_id")
+        eid = node_entity(n).get("entity_id")
         if eid:
-            nodes_by_id[eid] = n
+            nodes_by_id[str(eid)] = n
 
     # Map finding_id -> [parent_system_id, ...] from CARRIES_COMPLIANCE_FINDING edges.
     parents_by_finding: dict[str, list[str]] = {}
     for edge in edges:
-        ebody = edge.get("edge") or {}
+        ebody = edge_body(edge)
         if ebody.get("edge_type") != "CARRIES_COMPLIANCE_FINDING__compliance_core":
             continue
         fid = ebody.get("to_entity_id")
@@ -268,7 +341,7 @@ def _load_findings_rows(indicator_entity_id: str) -> list[dict[str, Any]]:
     relationship_by_finding: dict[str, str] = {}
     seen_findings: set[str] = set()
     for edge in edges:
-        ebody = edge.get("edge") or {}
+        ebody = edge_body(edge)
         if ebody.get("edge_type") != "CONCERNS_COMPLIANCE_CONTROL__compliance_core":
             continue
         if ebody.get("to_entity_id") != indicator_entity_id:
@@ -285,8 +358,8 @@ def _load_findings_rows(indicator_entity_id: str) -> list[dict[str, Any]]:
         f_node = nodes_by_id.get(fid)
         if f_node is None:
             continue
-        f_ent = f_node.get("entity") or {}
-        f_body = f_node.get("node") or {}
+        f_ent = node_entity(f_node)
+        f_body = node_body(f_node)
         f_name = f_ent.get("name") or f_body.get("name") or ""
         f_relationship = relationship_by_finding.get(fid, "")
         f_desc = f_body.get("description", "")
@@ -311,8 +384,8 @@ def _load_findings_rows(indicator_entity_id: str) -> list[dict[str, Any]]:
             continue
         for sid in parent_ids:
             s_node = nodes_by_id.get(sid) or {}
-            s_ent = s_node.get("entity") or {}
-            s_body = s_node.get("node") or {}
+            s_ent = node_entity(s_node)
+            s_body = node_body(s_node)
             rows.append(
                 {
                     "finding_id": fid,

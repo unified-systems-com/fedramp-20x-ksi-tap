@@ -51,6 +51,29 @@
     <div class="ksi-profile-statement" id="ksi-profile-statement">
         <p class="ksi-profile-statement-text" data-indicator-statement="{{ ksi.description }}">{{ ksi_display_statement }}</p>
     </div>
+    {% if ksi.force %}
+    <p class="ksi-profile-indicator-force" id="ksi-profile-indicator-force">
+        Indicator force:
+        <span class="ksi-force ksi-force--{{ ksi.force|slugify }}" data-force="{{ ksi.force }}">{{ ksi.force }}</span>
+    </p>
+    {% endif %}
+    {# Force per class (req-ksi-profile-force): blank where the source sends none. #}
+    <table class="ksi-profile-force-table" id="ksi-profile-force-table">
+        <thead>
+            <tr><th scope="col">Class</th><th scope="col">Force</th><th scope="col">Statement</th></tr>
+        </thead>
+        <tbody>
+            {% for row in ksi_class_rows %}
+            <tr class="ksi-profile-force-row" data-class="{{ row.key }}">
+                <th scope="row" title="{{ row.label }}">{{ row.key|upper }}</th>
+                <td class="ksi-profile-force-cell" data-class="{{ row.key }}" data-force="{{ row.force|default_if_none:'' }}">
+                    {% if row.force %}<span class="ksi-force ksi-force--{{ row.force|slugify }}">{{ row.force }}</span>{% endif %}
+                </td>
+                <td class="ksi-profile-force-statement">{{ row.statement }}</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+    </table>
 </section>
 
 {# ================================================================ #}

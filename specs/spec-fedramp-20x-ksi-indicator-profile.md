@@ -27,6 +27,7 @@ The page receives the indicator's entity_id as a URL query parameter and uses a 
 | req-ksi-profile-data | [Data Loading](#data-loading) | Proposed | Gryphon hub-and-spoke query loads indicator + theme neighborhood |
 | req-ksi-profile-header | [Hero Header](#hero-header) | Proposed | Code, name, status badge, theme badge with icon, class badges |
 | req-ksi-profile-statement | [Statement Section](#statement-section) | Proposed | Requirement text with per-class toggle for class_variants |
+| req-ksi-profile-force | [Force By Class](#force-by-class) | Implemented | Force (`MUST` / `MAY`) beside each class's statement, plus the indicator-level force |
 | req-ksi-profile-metadata | [Metadata Section](#metadata-section) | Proposed | Controls, terms, references in a structured grid |
 | req-ksi-profile-changelog | [Change Log Section](#change-log-section) | Proposed | Timeline display of updated_log entries |
 | req-ksi-profile-findings-table | [Findings Table](#findings-table) | Implemented | Per-system table of findings related to this indicator |
@@ -129,6 +130,29 @@ The requirement statement is the core content of the profile.
 | req-ksi-profile-statement-1 | Statement Displayed | Proposed | The indicator's requirement statement is prominently displayed. | |
 | req-ksi-profile-statement-2 | Class-Variant Toggle | Proposed | For class_variant indicators, clicking class badges swaps the statement with a fade. | |
 | req-ksi-profile-statement-3 | Readable Typography | Proposed | Statement text uses comfortable reading typography. | |
+
+### Force By Class
+----
+RID: `req-ksi-profile-force`
+
+Status: `Implemented`
+
+Ruled 2026-12-03 (cares-config Q58): show the requirement's force so a Class A reader can tell required from optional.
+
+#### Implementation
+
+- Under the statement, a table lists each applicable class with its force and that class's statement: the level's own statement, or the indicator's when the level has none (the `req-ksi-profile-statement` display rule).
+- A class's force is that class level's own `force` from `class_variants` when the indicator has per-class levels; there is no fallback to the indicator when the level (or the class) has none. When the indicator has no per-class levels, every class shows the indicator's top-level `force`. When neither is set, the cell is blank: no value is invented.
+- When the indicator carries a top-level `force`, it is also shown once as "Indicator force".
+- Force cells carry `data-class` and `data-force` (empty when unobserved). Server-rendered by `class_rows` / `force_for_class` in the panel module; the compliance view's `forceForClass` mirrors the rule (`req-ksi-compview-force`).
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-ksi-profile-force-1 | Force Beside Each Class | Implemented | Each applicable class's row shows its force next to its statement. | KSI-CED-RAT: A `MAY`, B/C/D `MUST`. |
+| req-ksi-profile-force-2 | Indicator-Level Force | Implemented | An indicator's top-level `force` is shown, and applies to every class when there are no levels. | KSI-CMT-LMC: `MUST` at A–D. |
+| req-ksi-profile-force-3 | Nothing Invented | Implemented | A class with no observed force shows a blank cell. | |
 
 ### Metadata Section
 ----

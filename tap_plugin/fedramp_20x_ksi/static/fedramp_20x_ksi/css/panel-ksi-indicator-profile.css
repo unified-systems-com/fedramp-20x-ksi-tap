@@ -364,3 +364,43 @@
   color: #64748b;
   cursor: help;
 }
+
+/* Force (RFC 2119 keyword) per class — req-ksi-profile-force */
+.ksi-profile-indicator-force {
+  margin-top: 0.75rem;
+  font-size: 0.875rem;
+  color: #475569;
+}
+.ksi-profile-force-table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+.ksi-profile-force-table th,
+.ksi-profile-force-table td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid #e2e8f0;
+  text-align: left;
+  vertical-align: top;
+}
+.ksi-profile-force-table thead th {
+  color: #64748b;
+  font-weight: 600;
+}
+.ksi-force {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+.ksi-force--must {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.ksi-force--may {
+  background: #e0f2fe;
+  color: #075985;
+}

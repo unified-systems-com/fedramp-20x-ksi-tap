@@ -650,6 +650,67 @@ class TestClassAForTopLevelForce:
 
 
 # ---------------------------------------------------------------------------
+# Force shown per class (req-ksi-compview-force, req-ksi-profile-force; Q58 2026-12-03)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", "search_readonly"])
+class TestForceDisplay:
+    EXPECTED = {
+        "KSI-CED-RAT": {"a": "MAY", "b": "MUST", "c": "MUST", "d": "MUST"},  # per-class levels
+        "KSI-CMT-LMC": {"a": "MUST", "b": "MUST", "c": "MUST", "d": "MUST"},  # top-level force only
+    }
+
+    def _land(self):
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+
+    def test_force_for_class_from_stored_indicators(self, isolate_collector_registry):
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+        from tap_plugin.fedramp_20x_ksi.panels.indicator_profile import force_for_class
+
+        self._land()
+        for code, expected in self.EXPECTED.items():
+            ind = KsiIndicator.objects.get(code=code)
+            node = {"class_variants": ind.class_variants, "force": ind.force, "classes": ind.classes}
+            assert {c: force_for_class(node, c) for c in ind.classes} == expected, code
+
+    def test_nothing_is_invented(self):
+        from tap_plugin.fedramp_20x_ksi.panels.indicator_profile import force_for_class
+
+        # A level without force does not borrow the indicator's; no levels and no force is None.
+        assert force_for_class({"class_variants": {"a": {"statement": "x", "force": None}}, "force": "MUST"}, "a") is None
+        assert force_for_class({"class_variants": {"b": {"statement": "x", "force": "MUST"}}}, "a") is None
+        assert force_for_class({"class_variants": None, "force": None}, "b") is None
+
+    def test_rendered_profile_carries_force_cells(self, isolate_collector_registry):
+        from django.template.loader import render_to_string
+        from django.test import RequestFactory
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+        from tap_plugin.fedramp_20x_ksi.panels.indicator_profile import KsiIndicatorProfilePanelType as P
+
+        self._land()
+        for code, expected in self.EXPECTED.items():
+            ind = KsiIndicator.objects.get(code=code)
+            request = RequestFactory().get("/fedramp-ksi/indicator", {"entity_id": str(ind.entity_id)})
+            ctx = P.get_view_context(None, request)
+            assert ctx["ksi_error"] is None, ctx["ksi_error"]
+            html = render_to_string(P.view, ctx)
+            assert 'id="ksi-profile-force-table"' in html
+            for cls, force in expected.items():
+                assert f'class="ksi-profile-force-cell" data-class="{cls}" data-force="{force}"' in html, (code, cls)
+            # The indicator-level force is shown only where the source sends one.
+            assert ('id="ksi-profile-indicator-force"' in html) == (ind.force is not None), code
+
+    def test_compliance_view_declares_the_force_column(self):
+        # The compliance table is built client-side; its rendered cells are checked in a browser
+        # (PR evidence). Here: the column exists and reads forceForClass.
+        js = (Path(__file__).resolve().parents[1] / "static" / "fedramp_20x_ksi" / "js" / "panel-ksi-compliance.js").read_text()
+        assert 'title: "Force"' in js
+        assert "function forceForClass(row, cls)" in js
+        assert "force: ind.data.force != null ? ind.data.force : null" in js
+
+
+# ---------------------------------------------------------------------------
 # Live fetch (network) — opt-in
 # ---------------------------------------------------------------------------
 
