@@ -293,7 +293,7 @@ The plugin stores what the source says and nothing it does not:
 - `force` ← the indicator's top-level `force`, or null when absent.
 - `class_variants` ← `varies_by_class` with each level as exactly `{"statement": …, "force": …}`, null where the level omits one; null when `varies_by_class` is absent. The pinned schema admits only those two keys on a level, so the explicit form loses nothing and makes "this level has no statement of its own" a stored null rather than a missing key.
 
-A level with no statement of its own stores null for it: the indicator's statement is **not** copied into the level. Display surfaces that need one statement for a class read `class_variants[<class>].statement` and fall back to `description` when it is null.
+A level with no statement of its own stores null for it: the indicator's statement is **not** copied into the level. Display surfaces that need one statement for a class read `class_variants[<class>].statement` and fall back to `description` only when it is null or missing; an empty string is what the source said and is shown as such.
 
 #### Acceptance Criteria
 

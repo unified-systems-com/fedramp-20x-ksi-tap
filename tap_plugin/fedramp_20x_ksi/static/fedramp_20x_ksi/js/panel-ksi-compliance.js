@@ -158,10 +158,10 @@
   function resolveStatement(row, cls) {
     if (cls !== "all" && row.class_variants && row.class_variants[cls]) {
       // A class level may carry only a force (CR26 v33): fall back to the indicator's
-      // own statement when the level has none of its own.
+      // own statement only when the level has none (null or missing); "" is shown as sent.
       // Map lookup rather than a computed member read (Codacy object-injection rule).
       var level = new Map(Object.entries(row.class_variants)).get(cls);
-      return level.statement || row.description || "";
+      return level.statement != null ? level.statement : row.description || "";
     }
     return row.description || "";
   }

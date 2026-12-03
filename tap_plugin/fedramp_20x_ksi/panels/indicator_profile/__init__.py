@@ -74,18 +74,18 @@ def initial_display_statement(ind_node: dict[str, Any]) -> str:
 
     The initially active class is the first one (the template marks its badge active), so
     show that class's own statement, falling back to the indicator's statement
-    (`description`) when the level has none — the same rule the badge toggle applies.
-    `description` and a level's `statement` are null when the source omitted them, so both
-    reads coalesce to "" for display only.
+    (`description`) only when the level has none (null or missing) — the same rule the
+    badge toggle applies. An empty string is what the source said and is shown as such.
     """
     cv = ind_node.get("class_variants") or {}
-    statement = ""
     if cv:
         classes = ind_node.get("classes") or []
         first_class = classes[0] if classes else None
         level = cv.get(first_class) if first_class in cv else next(iter(cv.values()))
-        statement = (level or {}).get("statement") or ""
-    return statement or ind_node.get("description") or ""
+        statement = (level or {}).get("statement")
+        if statement is not None:
+            return statement
+    return ind_node.get("description") or ""
 
 
 class KsiIndicatorProfilePanelType:

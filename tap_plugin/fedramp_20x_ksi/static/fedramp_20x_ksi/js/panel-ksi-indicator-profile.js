@@ -172,10 +172,12 @@
         if (!cls || !variantMap.get(cls)) return;
 
         // A class level may carry only a force (CR26 v33); show the indicator's own
-        // statement when the level has none of its own.
+        // statement only when the level has none (null or missing); "" is shown as sent.
         var level = variantMap.get(cls);
         var newText =
-          level.statement || statementEl.getAttribute("data-indicator-statement") || "";
+          level.statement != null
+            ? level.statement
+            : statementEl.getAttribute("data-indicator-statement") || "";
 
         // Update active badge styling.
         badges.forEach(function (b) {

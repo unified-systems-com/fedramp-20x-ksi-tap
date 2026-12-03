@@ -28,6 +28,11 @@ def test_force_only_level_falls_back_to_the_indicator_statement():
     assert initial_display_statement(node) == "generic"
 
 
+def test_empty_level_statement_is_shown_as_sent_not_replaced():
+    node = {"description": "generic", "classes": ["a"], "class_variants": {"a": {"statement": "", "force": "MAY"}}}
+    assert initial_display_statement(node) == ""
+
+
 def test_no_levels_shows_the_indicator_statement():
     assert initial_display_statement({"description": "generic", "classes": ["b"], "class_variants": None}) == "generic"
 
