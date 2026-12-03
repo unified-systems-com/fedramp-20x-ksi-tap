@@ -579,7 +579,8 @@ def _top_level_force_codes(doc: dict) -> set[str]:
     }
 
 
-@pytest.mark.django_db(transaction=True)
+# The search_readonly alias: the compliance view's search runs on the read-only connection.
+@pytest.mark.django_db(transaction=True, databases=["default", "search_readonly"])
 class TestClassAForTopLevelForce:
     def test_fixture_has_the_three(self):
         # The interim reading rests on exactly three indicators carrying a top-level MUST.
@@ -633,11 +634,17 @@ class TestClassAForTopLevelForce:
         )
         result = execute_search(search, layer="extended")
         subgraph = result.get("results", result)
+        # Read each node the way the view's spine() does (flat or entity/node envelope).
+        def _type(n):
+            return n.get("entity_type") or (n.get("entity") or {}).get("entity_type")
+
+        def _data(n):
+            return n.get("data") or n.get("node") or {}
+
         class_a = {
-            n["node"]["code"]
+            _data(n).get("code")
             for n in subgraph["nodes"]
-            if n["entity"]["entity_type"] == "fedramp_20x_ksi__ksi_indicator"
-            and "a" in (n["node"].get("classes") or [])
+            if _type(n) == "fedramp_20x_ksi__ksi_indicator" and "a" in (_data(n).get("classes") or [])
         }
         assert _top_level_force_codes(doc) <= class_a
 
