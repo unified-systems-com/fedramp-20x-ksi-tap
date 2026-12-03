@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.6](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.5...v0.5.6) (2026-12-03)
+
+
+### Features
+
+* show force (MUST / MAY) per class in the compliance view and indicator profile ([f6f97aa](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/f6f97aa5ca1365e304e183ee24428f77539154f6))
+* show force (MUST / MAY) per class in the compliance view and indicator profile ([77b1f4b](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/77b1f4bc2f94c2dd9285cac591e086f54802f89a))
+
+
+### Bug Fixes
+
+* choose the search-result shape by key presence and fail closed; clear Codacy hits ([4857a02](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/4857a022508fac4b5b6c3cd7ae719bcc3ab41926))
+* read gryphon results in both shapes in the indicator profile ([e1572f1](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/e1572f185c9f70f502c64781dfe2f5a0da44ed34))
+
 ## [0.5.5](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.4...v0.5.5) (2026-12-03)
 
 
