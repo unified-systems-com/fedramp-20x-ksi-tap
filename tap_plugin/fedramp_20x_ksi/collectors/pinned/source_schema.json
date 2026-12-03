@@ -91,7 +91,7 @@
         "properties": {
           "date": { "type": "string", "format": "date" },
           "comment": { "type": "string" },
-          "issue": { "type": "string", "format": "uri" }
+          "issue": { "type": "string", "format": "uri", "pattern": "^https://[^\\s]+$" }
         },
         "additionalProperties": false
       }

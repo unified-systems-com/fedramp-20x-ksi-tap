@@ -344,6 +344,25 @@ class TestBlockFlags:
         cls = _make_collector_with_fixture(doc)
         self._run_and_assert_failed(cls, "SCHEMA_DRIFT")
 
+    def test_issue_link_that_is_not_an_https_url_is_drift(self, isolate_collector_registry):
+        # `format: uri` alone is not enforceable in tap's environment (no rfc3987), so the
+        # pin also requires an https URL by pattern; anything else is drift.
+        doc = _load_fixture()
+        theme = next(iter(doc["KSI"].values()))
+        indicator = next(iter(theme["indicators"].values()))
+        indicator["updated"][0]["issue"] = "not a link"
+        cls = _make_collector_with_fixture(doc)
+        self._run_and_assert_failed(cls, "SCHEMA_DRIFT")
+
+    def test_malformed_updated_date_is_drift(self, isolate_collector_registry):
+        # The validator runs with a FormatChecker, so `format: date` is asserted.
+        doc = _load_fixture()
+        theme = next(iter(doc["KSI"].values()))
+        indicator = next(iter(theme["indicators"].values()))
+        indicator["updated"][0]["date"] = "2026-13-45"
+        cls = _make_collector_with_fixture(doc)
+        self._run_and_assert_failed(cls, "SCHEMA_DRIFT")
+
     def test_unknown_field(self, isolate_collector_registry):
         doc = _load_fixture()
         doc["completely_bogus_top_key"] = "surprise"
