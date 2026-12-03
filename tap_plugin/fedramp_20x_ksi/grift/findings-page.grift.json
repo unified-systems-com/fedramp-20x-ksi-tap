@@ -30,18 +30,39 @@
           "entity": {
             "entity_id": "019df978-4b6f-75cd-ac14-cf662904da16",
             "entity_type": "search",
-            "name": "All Open Findings With KSI Linkage",
+            "name": "Open Findings On Assets",
             "dimensions": {
               "tap.graph": "web"
             }
           },
           "node": {
-            "name": "All Open Findings With KSI Linkage",
-            "description": "Returns every open finding plus its CARRIES_COMPLIANCE_FINDING parent (the system the finding applies to) and any CONCERNS_COMPLIANCE_CONTROL linkage to a KSI indicator. One single-path MATCH (Gryphon binds a variable in one MATCH clause only, req-grid-traversal-lang-shape-5; status is a model field, so it is addressed as f.data.status). Only findings that both sit on an asset and concern a KSI indicator are returned.",
+            "name": "Open Findings On Assets",
+            "description": "Search 1 of 2 for the Findings page (Q62, 2026-12-03): every open finding with the asset that CARRIES_COMPLIANCE_FINDING it, and no KSI join, so a finding with no KSI link is still listed. The panels join it with 'Open Finding KSI Links' by finding id (findings_table_helpers). Status is a model field, so it is f.data.status.",
             "search_type": "gryphon",
             "root": "node",
             "definition": {
-              "query": "MATCH (s)-[h:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)-[r:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i:fedramp_20x_ksi__ksi_indicator)\nWHERE f.data.status = \"open\""
+              "query": "MATCH (s)-[h:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)\nWHERE f.data.status = \"open\""
+            },
+            "default_limit": 200,
+            "max_limit": 500
+          }
+        },
+        {
+          "entity": {
+            "entity_id": "019e0b8a-5c41-7d2e-9f30-4a6b1c2d3e4f",
+            "entity_type": "search",
+            "name": "Open Finding KSI Links",
+            "dimensions": {
+              "tap.graph": "web"
+            }
+          },
+          "node": {
+            "name": "Open Finding KSI Links",
+            "description": "Search 2 of 2 for the Findings page (Q62): each open finding's CONCERNS_COMPLIANCE_CONTROL links to a KSI indicator. Contributes links only; rows come from 'Open Findings On Assets'. A KSI with no findings matches nothing here.",
+            "search_type": "gryphon",
+            "root": "node",
+            "definition": {
+              "query": "MATCH (f:compliance_core__compliance_finding)-[r:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i:fedramp_20x_ksi__ksi_indicator)\nWHERE f.data.status = \"open\""
             },
             "default_limit": 200,
             "max_limit": 500
@@ -143,6 +164,38 @@
           "edge": {
             "from_entity_id": "019df978-4b6f-75cd-ac14-cf69e5920815",
             "to_entity_id": "019df978-4b6f-75cd-ac14-cf662904da16",
+            "edge_type": "USES_SEARCH",
+            "properties": {}
+          }
+        },
+        {
+          "entity": {
+            "entity_id": "019e0b8a-5c41-7d2e-9f30-4a6b1c2d3e50",
+            "entity_type": "edge",
+            "name": "Findings By System Panel USES_SEARCH KSI links",
+            "dimensions": {
+              "tap.graph": "web"
+            }
+          },
+          "edge": {
+            "from_entity_id": "019df978-4b6f-75cd-ac14-cf68b44fdedb",
+            "to_entity_id": "019e0b8a-5c41-7d2e-9f30-4a6b1c2d3e4f",
+            "edge_type": "USES_SEARCH",
+            "properties": {}
+          }
+        },
+        {
+          "entity": {
+            "entity_id": "019e0b8a-5c41-7d2e-9f30-4a6b1c2d3e51",
+            "entity_type": "edge",
+            "name": "Findings By KSI Panel USES_SEARCH KSI links",
+            "dimensions": {
+              "tap.graph": "web"
+            }
+          },
+          "edge": {
+            "from_entity_id": "019df978-4b6f-75cd-ac14-cf69e5920815",
+            "to_entity_id": "019e0b8a-5c41-7d2e-9f30-4a6b1c2d3e4f",
             "edge_type": "USES_SEARCH",
             "properties": {}
           }

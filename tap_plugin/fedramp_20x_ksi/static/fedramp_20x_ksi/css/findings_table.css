@@ -167,3 +167,10 @@
   color: #1e293b;
   font-weight: 500;
 }
+
+/* A finding that concerns no KSI (Q62): listed, marked unlinked. */
+.findings-ksi-none {
+  color: #94a3b8;
+  font-style: italic;
+  font-size: 0.8rem;
+}

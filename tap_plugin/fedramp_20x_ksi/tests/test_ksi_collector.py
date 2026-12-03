@@ -715,8 +715,9 @@ class TestForceDisplay:
 # ---------------------------------------------------------------------------
 
 
-def _seed_finding_for(ksi_code: str) -> dict[str, str]:
-    """GRIFT-import one asset carrying one open finding that concerns `ksi_code` and cites evidence."""
+def _seed_finding_for(ksi_code: str | None, *, asset: str = "Test Asset", finding: str = "Test Finding") -> dict[str, str]:
+    """GRIFT-import one asset carrying one open finding that cites evidence and, unless
+    `ksi_code` is None, concerns that KSI."""
     import uuid as _uuid
 
     from tap_grid.grift import grift_import
@@ -726,7 +727,7 @@ def _seed_finding_for(ksi_code: str) -> dict[str, str]:
         "asset": str(_uuid.uuid7()),
         "finding": str(_uuid.uuid7()),
         "evidence": str(_uuid.uuid7()),
-        "ksi": str(KsiIndicator.objects.get(code=ksi_code).entity_id),
+        "ksi": str(KsiIndicator.objects.get(code=ksi_code).entity_id) if ksi_code else "",
     }
 
     def node(eid, etype, name, body):
@@ -745,16 +746,20 @@ def _seed_finding_for(ksi_code: str) -> dict[str, str]:
                 "batch_entity": {"entity_id": str(_uuid.uuid7()), "entity_type": "batch", "name": "finding panels test", "dimensions": {}},
                 "batch_node": {"source": "tests", "name": "finding panels test", "description": "d"},
                 "nodes": [
-                    node(ids["asset"], "compliance_core__compliance_boundary", "Test Asset", {}),
-                    node(ids["finding"], "compliance_core__compliance_finding", "Test Finding",
+                    node(ids["asset"], "compliance_core__compliance_boundary", asset, {}),
+                    node(ids["finding"], "compliance_core__compliance_finding", finding,
                          {"status": "open", "summary": "s", "description": "d"}),
                     node(ids["evidence"], "compliance_core__compliance_evidence", "Test Evidence", {"kind": "attestation"}),
                 ],
                 "edges": [
                     edge("CARRIES_COMPLIANCE_FINDING__compliance_core", ids["asset"], ids["finding"], {}),
-                    edge("CONCERNS_COMPLIANCE_CONTROL__compliance_core", ids["finding"], ids["ksi"], {"relationship_type": "violation"}),
                     edge("CITES_COMPLIANCE_EVIDENCE__compliance_core", ids["finding"], ids["evidence"], {"support_kind": "violation"}),
-                ],
+                ]
+                + (
+                    [edge("CONCERNS_COMPLIANCE_CONTROL__compliance_core", ids["finding"], ids["ksi"], {"relationship_type": "violation"})]
+                    if ksi_code
+                    else []
+                ),
             }
         ],
     }
@@ -792,16 +797,65 @@ class TestPanelsOnLiveSearchShape:
         run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
         return _seed_finding_for(self.KSI)
 
-    def test_findings_page_rows(self, isolate_collector_registry):
+    def _findings_page_rows(self):
+        # The Findings page's two searches (Q62), joined by the panels' own code path.
         from tap_grid.search import execute_search
-        from tap_plugin.fedramp_20x_ksi.panels.findings_table_helpers import build_findings_rows
+        from tap_plugin.fedramp_20x_ksi.panels.findings_table_helpers import build_findings_rows, union_envelopes
 
+        envelopes = []
+        for name in ("Open Findings On Assets", "Open Finding KSI Links"):
+            result = execute_search(_bundle_search("findings-page.grift.json", name), layer="extended")
+            envelopes.append(result.get("results", result))
+        return build_findings_rows(union_envelopes(envelopes))
+
+    def test_findings_page_linked_finding_shows_its_ksi(self, isolate_collector_registry):
         ids = self._land()
-        result = execute_search(_bundle_search("findings-page.grift.json"), layer="extended")
-        rows = build_findings_rows(result.get("results", result))
+        rows = self._findings_page_rows()
         assert [(r["finding_id"], r["title"], r["system_name"], r["ksi_code"], r["ksi_relationship"]) for r in rows] == [
             (ids["finding"], "Test Finding", "Test Asset", self.KSI, "violation")
         ]
+
+    def test_findings_page_lists_a_finding_with_no_ksi(self, isolate_collector_registry):
+        linked = self._land()
+        unlinked = _seed_finding_for(None, asset="Other Asset", finding="Unlinked Finding")
+        rows = {r["finding_id"]: r for r in self._findings_page_rows()}
+        assert set(rows) == {linked["finding"], unlinked["finding"]}
+        row = rows[unlinked["finding"]]
+        assert (row["title"], row["system_name"], row["ksi_code"], row["ksi_id"], row["ksi_relationship"]) == (
+            "Unlinked Finding", "Other Asset", "", "", ""
+        )
+        assert rows[linked["finding"]]["ksi_code"] == self.KSI
+
+    def test_findings_page_ksi_without_findings_makes_no_row(self, isolate_collector_registry):
+        # 46 KSI indicators are on the grid; only the one finding's KSI may appear, and only on its row.
+        self._land()
+        rows = self._findings_page_rows()
+        assert len(rows) == 1
+        assert {r["ksi_code"] for r in rows} == {self.KSI}
+
+    def test_findings_panels_run_every_linked_search(self, isolate_collector_registry):
+        # The page's bundle links both searches to both panels; the panels read them all.
+        from tap_grid.grift import grift_import
+        from tap_web.models import Panel
+        from tap_plugin.fedramp_20x_ksi.panels.findings_by_ksi import FindingsByKsiPanelType
+        from tap_plugin.fedramp_20x_ksi.panels.findings_by_system import FindingsBySystemPanelType
+        from tap_plugin.fedramp_20x_ksi.panels.findings_table_helpers import panel_searches
+
+        linked = self._land()
+        unlinked = _seed_finding_for(None, asset="Other Asset", finding="Unlinked Finding")
+        bundle = json.loads((Path(__file__).resolve().parents[1] / "grift" / "findings-page.grift.json").read_text())
+        assert grift_import(bundle).success
+        for slug, panel_type in (
+            ("fedramp-ksi-findings-by-system", FindingsBySystemPanelType),
+            ("fedramp-ksi-findings-by-ksi", FindingsByKsiPanelType),
+        ):
+            panel = Panel.objects.get(slug=slug)
+            assert sorted(s.name for s in panel_searches(panel)) == ["Open Finding KSI Links", "Open Findings On Assets"]
+            ctx = panel_type.get_view_context(panel, None)
+            assert ctx["findings_error"] is None, ctx["findings_error"]
+            rows = {r["finding_id"]: r for r in json.loads(ctx["findings_rows_json"])}
+            assert set(rows) == {linked["finding"], unlinked["finding"]}, slug  # by-KSI no longer drops it
+            assert rows[unlinked["finding"]]["ksi_code"] == ""
 
     def test_finding_profile(self, isolate_collector_registry):
         from django.test import RequestFactory

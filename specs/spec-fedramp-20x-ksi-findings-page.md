@@ -122,7 +122,12 @@ A plugin-owned panel type that renders all open findings as a Tabulator table gr
 - CSS: `fedramp_20x_ksi/css/findings_by_system.css`.
 - Registered in `Fedramp20xKsiConfig.ready()`.
 
-Data shape: server-side `get_view_context` runs a gryphon query — one single-path `MATCH (s)-[h:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)-[r:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i:fedramp_20x_ksi__ksi_indicator) WHERE f.data.status = "open"` (one MATCH clause per variable, `req-grid-traversal-lang-shape-5`; `status` is a model field, addressed through `data`) — so only findings that sit on an asset **and** concern a KSI indicator are listed. Nodes and edges are read with the shared shape reader (`panels/search_shapes.py`; flat edges carry endpoints and type in `data`). It flattens to one row per finding with columns `title`, `system_name`, `system_id`, `description`, `ksi_code`, `ksi_name`, `ksi_relationship`, `created_at`, `age_days`, `finding_id`. Sorted by `age_days` ascending, ties broken by `created_at` descending.
+Data shape (two searches, ruled 2026-12-03, cares-config Q62): both panels `USES_SEARCH` two searches and read every one they are linked to:
+
+1. **Open Findings On Assets** — `MATCH (s)-[h:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding) WHERE f.data.status = "open"`. No KSI join, so a finding with no KSI link is still returned.
+2. **Open Finding KSI Links** — `MATCH (f:compliance_core__compliance_finding)-[r:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i:fedramp_20x_ksi__ksi_indicator) WHERE f.data.status = "open"`. It contributes links only.
+
+`findings_table_helpers` unions the two envelopes (each node and edge once, by entity id) and joins them by finding id in plugin code. Rows are the findings on an asset; a finding's KSI fields come from its CONCERNS_COMPLIANCE_CONTROL edge. A finding with no KSI link keeps empty KSI fields and is **never dropped**; a KSI with no findings produces no row. This is `WORKAROUND(unified-systems-com/tap#1564)`: Gryphon's OPTIONAL MATCH today requires a node-only mandatory scan and can only count the optional side, so one search with an optional KSI join is not yet expressible. Each search is one MATCH clause per variable (`req-grid-traversal-lang-shape-5`); `status` is a model field, addressed through `data`. Nodes and edges are read with the shared shape reader (`panels/search_shapes.py`; flat edges carry endpoints and type in `data`). It flattens to one row per finding with columns `title`, `system_name`, `system_id`, `description`, `ksi_code`, `ksi_name`, `ksi_relationship`, `created_at`, `age_days`, `finding_id`. Sorted by `age_days` ascending, ties broken by `created_at` descending.
 
 Tabulator config:
 
@@ -161,7 +166,7 @@ A plugin-owned panel type that renders the same finding dataset as a Tabulator t
 - CSS: `fedramp_20x_ksi/css/findings_by_ksi.css`.
 - Registered in `Fedramp20xKsiConfig.ready()`.
 
-Data shape: same gryphon query and row shape as findings_by_system, sorted differently (KSI code ascending, then age ascending). Re-projecting the same dataset under a different group_by is the entire reason the two panels are separate — same query, same columns, different lens.
+Data shape: same two searches and row shape as findings_by_system, sorted differently (KSI code ascending, then age ascending). Re-projecting the same dataset under a different group_by is the entire reason the two panels are separate — same query, same columns, different lens.
 
 Tabulator config:
 
@@ -170,7 +175,7 @@ Tabulator config:
 - Columns: Title (linkable), Description, System (linkable to the system page once that exists; plain text for v0), Relationship (verdict pill), Age.
 - Initial sort: KSI code ascending, age within KSI ascending.
 
-Note: findings without a CONCERNS_COMPLIANCE_CONTROL edge are excluded from this panel (no group to put them under). They would still appear in the findings_by_system panel if any survived; the seed data does not currently produce orphans.
+Note: a finding without a CONCERNS_COMPLIANCE_CONTROL edge is listed under a "(no KSI)" group, never dropped (Q62). In findings_by_system its KSI cell reads "no KSI".
 
 #### Acceptance Criteria
 
@@ -182,6 +187,7 @@ Note: findings without a CONCERNS_COMPLIANCE_CONTROL edge are excluded from this
 | req-ksi-findings-by-ksi-panel-4 | Verdict Pill | Implemented | Relationship column renders the same verdict-pill treatment as findings_by_system. |
 | req-ksi-findings-by-ksi-panel-5 | Click-Through Title | Implemented | Title cell is an anchor to `/fedramp-ksi/finding?entity_id=…`. |
 | req-ksi-findings-by-ksi-panel-6 | Click-Through KSI Code | Implemented | Group header KSI code is an anchor to `/fedramp-ksi/indicator?entity_id=…`. |
+| req-ksi-findings-by-ksi-panel-7 | Unlinked Findings Listed | Implemented | A finding on an asset with no KSI link is listed (group "(no KSI)"; "no KSI" in findings_by_system), never dropped; a KSI with no findings yields no row. | Q62, 2026-12-03; two searches joined in plugin code, `WORKAROUND(unified-systems-com/tap#1564)` |
 
 ---
 

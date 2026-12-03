@@ -19,6 +19,56 @@ from tap_plugin.fedramp_20x_ksi.panels.search_shapes import edge_body, node_body
 logger = logging.getLogger(__name__)
 
 
+def panel_searches(panel: Any) -> list[Any]:
+    """Every Search the panel USES_SEARCH, oldest edge first (the Findings page links two)."""
+    from tap_grid.models import Edge, Search
+
+    edges = (
+        Edge.objects.filter(from_entity=panel.entity, edge_type="USES_SEARCH")
+        .select_related("to_entity")
+        .order_by("entity__created_at")
+    )
+    targets = [e.to_entity_id for e in edges]
+    by_entity = {s.entity_id: s for s in Search.objects.select_related("entity").filter(entity_id__in=targets)}
+    missing = [t for t in targets if t not in by_entity]
+    if missing:
+        logger.warning("[3c71] USES_SEARCH edges from panel %s point to missing Search entities %s", panel.entity_id, missing)
+    return [by_entity[t] for t in targets if t in by_entity]
+
+
+def union_envelopes(envelopes: list[dict[str, Any]]) -> dict[str, Any]:
+    """One envelope holding every node and edge of `envelopes`, each once (keyed by entity id)."""
+    nodes: dict[str, dict[str, Any]] = {}
+    edges: dict[str, dict[str, Any]] = {}
+    for env in envelopes:
+        for n in env.get("nodes", []):
+            eid = node_entity(n).get("entity_id")
+            if eid:
+                nodes.setdefault(str(eid), n)
+        for e in env.get("edges", []):
+            eid = node_entity(e).get("entity_id")
+            if eid:
+                edges.setdefault(str(eid), e)
+    return {"nodes": list(nodes.values()), "edges": list(edges.values())}
+
+
+def load_findings_rows(panel: Any) -> list[dict[str, Any]]:
+    """Run every search the panel uses and build the joined rows (see build_findings_rows).
+
+    Raises whatever execute_search raises; the panels turn that into their error state.
+    """
+    from tap_grid.search import execute_search
+
+    searches = panel_searches(panel)
+    if not searches:
+        raise LookupError("No search linked to this panel.")
+    envelopes = []
+    for search in searches:
+        result = execute_search(search, layer="extended")
+        envelopes.append(result["results"] if "results" in result else result)
+    return build_findings_rows(union_envelopes(envelopes))
+
+
 def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     """Walk the gryphon subgraph envelope and emit a flat row payload.
 
@@ -26,6 +76,13 @@ def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     accepts the enveloped shape ({"entity", "node"} / {"edge"}) and the flat shape current
     core returns (spine fields at the top level, body under "data"), and fails closed on
     anything else.
+
+    Rows are the findings that sit on an asset (a CARRIES_COMPLIANCE_FINDING edge to them).
+    Each is joined to its KSI by finding id from the CONCERNS_COMPLIANCE_CONTROL edges in the
+    same envelope. The Findings page builds that envelope from two searches (findings on
+    assets; finding->KSI links), because Gryphon has no optional join yet (see the WORKAROUND
+    beside the join below). A finding with no KSI link keeps empty ksi_* fields and is never
+    dropped; a KSI with no findings yields no row.
 
     Each row carries everything either panel needs:
       finding_id, title, system_name, system_id, summary, description,
@@ -67,6 +124,10 @@ def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
         finding_id = ent.get("entity_id")
         if not finding_id:
             continue
+        finding_id = str(finding_id)
+        if finding_id not in parents_by_finding:
+            # Not on an asset: it came in through the KSI-links search only, so it is not a row.
+            continue
 
         parent_id = parents_by_finding.get(finding_id)
         parent = nodes_by_id.get(parent_id or "") if parent_id else None
@@ -75,6 +136,10 @@ def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
         parent_ent = node_entity(parent or {})
         parent_body = node_body(parent or {})
 
+        # The join of the two Findings-page searches, by finding id, in plugin code.
+        # WORKAROUND(unified-systems-com/tap#1564): replace with one search using an optional
+        # KSI join once Gryphon's OPTIONAL MATCH can return the optional side (today it only
+        # counts it, behind a node-only mandatory scan).
         ksi_link = ksi_links_by_finding.get(finding_id) or {}
         ksi_id = ksi_link.get("ksi_id") or ""
         ksi_code = ""

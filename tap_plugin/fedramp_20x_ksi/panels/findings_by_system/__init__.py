@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
-from tap_plugin.fedramp_20x_ksi.panels.findings_table_helpers import build_findings_rows
+from tap_plugin.fedramp_20x_ksi.panels.findings_table_helpers import load_findings_rows
 from tap_web.utils import safe_json
 
 if TYPE_CHECKING:
@@ -37,19 +37,10 @@ class FindingsBySystemPanelType:
 
     @classmethod
     def get_view_context(cls, panel: Panel, request: HttpRequest) -> dict[str, Any]:
-        from tap_web.panel import get_panel_search
-
-        search = get_panel_search(panel)
-        if search is None:
-            return {
-                "findings_rows_json": safe_json([]),
-                "findings_error": "No search linked to this panel.",
-            }
-
         try:
-            from tap_grid.search import execute_search
-
-            result = execute_search(search, layer="extended")
+            rows = load_findings_rows(panel)
+        except LookupError as exc:
+            return {"findings_rows_json": safe_json([]), "findings_error": str(exc)}
         except Exception as exc:  # noqa: BLE001
             logger.exception(
                 "[ba4a] findings_by_system search execution failed for panel %s",
@@ -59,9 +50,6 @@ class FindingsBySystemPanelType:
                 "findings_rows_json": safe_json([]),
                 "findings_error": f"Search execution failed: {exc}",
             }
-
-        envelope = result["results"] if "results" in result else result
-        rows = build_findings_rows(envelope)
 
         return {
             "findings_rows_json": safe_json(rows),
