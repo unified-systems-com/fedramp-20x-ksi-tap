@@ -37,11 +37,11 @@
           },
           "node": {
             "name": "All Open Findings With KSI Linkage",
-            "description": "Returns every open finding plus its CARRIES_COMPLIANCE_FINDING parent (the system the finding applies to) and any CONCERNS_COMPLIANCE_CONTROL linkage to a KSI indicator. Multi-MATCH UNION-dedup so findings without a KSI link still appear in the envelope (the findings_by_ksi panel filters those out client-side; findings_by_system shows them).",
+            "description": "Returns every open finding plus its CARRIES_COMPLIANCE_FINDING parent (the system the finding applies to) and any CONCERNS_COMPLIANCE_CONTROL linkage to a KSI indicator. One single-path MATCH (Gryphon binds a variable in one MATCH clause only, req-grid-traversal-lang-shape-5; status is a model field, so it is addressed as f.data.status). Only findings that both sit on an asset and concern a KSI indicator are returned.",
             "search_type": "gryphon",
             "root": "node",
             "definition": {
-              "query": "MATCH (s)-[h:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)\nMATCH (f:compliance_core__compliance_finding)-[r:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i:fedramp_20x_ksi__ksi_indicator)\nWHERE f.status = \"open\""
+              "query": "MATCH (s)-[h:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)-[r:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i:fedramp_20x_ksi__ksi_indicator)\nWHERE f.data.status = \"open\""
             },
             "default_limit": 200,
             "max_limit": 500

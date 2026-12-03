@@ -101,6 +101,7 @@ Status: `Implemented`
 Indicators are visually organized by their parent KSI theme, with each theme section showing the theme name and icon as a group header.
 
 #### Implementation
+- Each indicator's theme is found from the `CONTAINS_INDICATOR` edges in the subgraph. The edge type matched is the plugin's declared slug, read server-side from `edges/CONTAINS_INDICATOR.edge.json` (`edge_types.py`, today `CONTAINS_INDICATOR__fedramp_20x_ksi`) and handed to the page; the JS never spells it. Edges are read in either result shape (`edgeLane`, mirroring `panels/search_shapes.py`: the flat shape keeps endpoints and type in `data`).
 - Tabulator's `groupBy` feature groups rows by `theme_code`.
 - Group order is controlled by the `sort_order` field on `KsiTheme` (PositiveIntegerField, 10-step increments). The JS builds a sorted theme code list from the pre-sorted row data and passes it via Tabulator's `groupValues` to enforce ordering.
 - Group headers display the theme's per-theme SVG icon (resolved from `icon_url` in the extended subgraph layer, falling back to static assets by theme short_name) and the theme name with indicator count.
@@ -118,6 +119,7 @@ Indicators are visually organized by their parent KSI theme, with each theme sec
 | req-ksi-compview-grouping-3 | Collapsible Groups | Implemented | Theme groups are collapsible and default to expanded. | |
 | req-ksi-compview-grouping-4 | Sorted By Code | Implemented | Indicators within each group are sorted by `code`. | |
 | req-ksi-compview-grouping-5 | Sort Order Field | Implemented | Theme ordering uses `KsiTheme.sort_order` (PositiveIntegerField) set via GRIFT wave. | |
+| req-ksi-compview-grouping-6 | Declared Edge Type | Implemented | The theme join matches the edge type declared in `edges/CONTAINS_INDICATOR.edge.json`, passed from the server; no second spelling exists in the JS. | Before v0.5.7 the JS matched `CONTAINS_INDICATOR`, so every indicator fell into one unnamed group. |
 
 ### Keyword Search
 ----

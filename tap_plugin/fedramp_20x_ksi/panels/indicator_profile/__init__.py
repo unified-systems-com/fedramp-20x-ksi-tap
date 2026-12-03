@@ -248,9 +248,10 @@ class KsiIndicatorProfilePanelType:
 def _load_findings_rows(indicator_entity_id: str) -> list[dict[str, Any]]:
     """Two-hop query: findings linked to this indicator + their CARRIES_COMPLIANCE_FINDING parents.
 
-    Returns flat (system, finding) row pairs. A finding with multiple parents
-    emits multiple rows; a finding with none emits a single row with an empty
-    system cell. Sorted with open findings first, newest within status group.
+    Returns flat (system, finding) row pairs; a finding with multiple parents emits multiple
+    rows. The single-path query returns only findings that sit on an asset, so the
+    empty-system-cell branch below is reached only by an envelope that carries a finding
+    without its parent edge. Sorted with open findings first, newest within status group.
     """
     try:
         from tap_grid.models import Search
@@ -262,10 +263,11 @@ def _load_findings_rows(indicator_entity_id: str) -> list[dict[str, Any]]:
             name="ksi-indicator-findings",
             definition={
                 "query": [
-                    "MATCH (i)<-[r1:CONCERNS_COMPLIANCE_CONTROL__compliance_core]-(f:compliance_core__compliance_finding)",
-                    "MATCH (s)-[r2:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f)",
+                    # One single-path MATCH: Gryphon binds a variable in one MATCH clause only
+                    # (req-grid-traversal-lang-shape-5). RETURN omitted -> graph envelope with edges.
+                    "MATCH (s)-[r2:CARRIES_COMPLIANCE_FINDING__compliance_core]->"
+                    "(f:compliance_core__compliance_finding)-[r1:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i)",
                     "WHERE i.entity_id = $entity_id",
-                    "RETURN f, r1, r2, s",
                 ]
             },
             default_limit=500,

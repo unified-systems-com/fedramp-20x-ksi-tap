@@ -122,7 +122,7 @@ A plugin-owned panel type that renders all open findings as a Tabulator table gr
 - CSS: `fedramp_20x_ksi/css/findings_by_system.css`.
 - Registered in `Fedramp20xKsiConfig.ready()`.
 
-Data shape: server-side `get_view_context` runs a gryphon query (matching findings + their system + CONCERNS_COMPLIANCE_CONTROL + KSI), flattens to one row per finding with columns `title`, `system_name`, `system_id`, `description`, `ksi_code`, `ksi_name`, `ksi_relationship`, `created_at`, `age_days`, `finding_id`. Sorted by `age_days` ascending, ties broken by `created_at` descending.
+Data shape: server-side `get_view_context` runs a gryphon query — one single-path `MATCH (s)-[h:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)-[r:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i:fedramp_20x_ksi__ksi_indicator) WHERE f.data.status = "open"` (one MATCH clause per variable, `req-grid-traversal-lang-shape-5`; `status` is a model field, addressed through `data`) — so only findings that sit on an asset **and** concern a KSI indicator are listed. Nodes and edges are read with the shared shape reader (`panels/search_shapes.py`; flat edges carry endpoints and type in `data`). It flattens to one row per finding with columns `title`, `system_name`, `system_id`, `description`, `ksi_code`, `ksi_name`, `ksi_relationship`, `created_at`, `age_days`, `finding_id`. Sorted by `age_days` ascending, ties broken by `created_at` descending.
 
 Tabulator config:
 

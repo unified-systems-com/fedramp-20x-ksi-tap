@@ -816,25 +816,20 @@ class TestPanelsOnLiveSearchShape:
         assert ctx["finding_evidence_count"] == 1 and "Test Evidence" in ctx["finding_evidence_json"]
 
     def test_instance_findings_rows(self, isolate_collector_registry):
-        # The asset-page search from spec-fedramp-20x-ksi-instance-findings.md (Data Loading),
-        # with the edge and node types fully named.
+        # The panel's search is owned by another plugin's asset page (out of scope here). This
+        # feeds its row builder a real envelope holding the same neighbourhood: the finding's
+        # hub-and-spoke (asset, KSI and evidence, with all three edges).
         from tap_grid.models import Search
         from tap_grid.search import execute_search
         from tap_plugin.fedramp_20x_ksi.panels.instance_findings import _build_rows
 
         ids = self._land()
         search = Search(
-            search_type="gryphon", root="node", name="instance-findings",
-            definition={"query": [
-                "MATCH (asset)-[hf:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)",
-                "WHERE asset.entity_id = $entity_id",
-                "OPTIONAL MATCH (f)-[he:CITES_COMPLIANCE_EVIDENCE__compliance_core]->(ev:compliance_core__compliance_evidence)",
-                "OPTIONAL MATCH (f)-[ri:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(ksi:fedramp_20x_ksi__ksi_indicator)",
-                "RETURN asset, hf, f, he, ev, ri, ksi",
-            ]},
+            search_type="gryphon", root="node", name="instance-findings-neighbourhood",
+            definition={"query": ["MATCH (hub)-[e]-(neighbor)", "WHERE hub.entity_id = $entity_id"]},
             default_limit=200, max_limit=500,
         )
-        result = execute_search(search, inputs={"entity_id": ids["asset"]}, layer="extended")
+        result = execute_search(search, inputs={"entity_id": ids["finding"]}, layer="extended")
         rows = _build_rows(result.get("results", result), ids["asset"])
         assert len(rows) == 1, rows
         assert rows[0]["name"] == "Test Finding" and rows[0]["ksi_code"] == self.KSI and rows[0]["verdict"] == "violation"

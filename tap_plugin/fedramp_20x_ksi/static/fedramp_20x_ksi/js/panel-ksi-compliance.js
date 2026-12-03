@@ -55,6 +55,23 @@
     };
   }
 
+  /**
+   * An edge's fields in either result shape, mirroring edge_body in panels/search_shapes.py:
+   * `edge` when enveloped, the `data` lane when flat (tap_grid/grift/subgraph.py
+   * serialize_edge_full: spine surface + data {from_entity_id, to_entity_id, edge_type, ...}).
+   * A lite edge has no data lane and reads as empty.
+   */
+  function edgeLane(e) {
+    if (!e || typeof e !== "object") return {};
+    if (Object.prototype.hasOwnProperty.call(e, "edge")) {
+      return e.edge && typeof e.edge === "object" ? e.edge : {};
+    }
+    if (Object.prototype.hasOwnProperty.call(e, "entity_id")) {
+      return e.data && typeof e.data === "object" ? e.data : {};
+    }
+    return {};
+  }
+
   function buildRows(subgraph, containsEdgeType) {
     var nodes = subgraph.nodes || [];
     var edges = subgraph.edges || [];
@@ -72,12 +89,12 @@
     }
 
     // Build indicator-to-theme mapping from CONTAINS_INDICATOR edges. The type is the
-    // declared slug the server reads from edges/CONTAINS_INDICATOR.edge.json
-    // (CONTAINS_INDICATOR__fedramp_20x_ksi); it is never spelled here.
+    // declared slug the server reads from the plugin's edge definition (edge_types.py);
+    // it is never spelled here.
     var indicatorToTheme = {};
     for (var j = 0; j < edges.length; j++) {
       var e = edges[j];
-      var edgeData = e.edge || e;
+      var edgeData = edgeLane(e);
       if (containsEdgeType && edgeData.edge_type === containsEdgeType) {
         indicatorToTheme[edgeData.to_entity_id] = edgeData.from_entity_id;
       }
