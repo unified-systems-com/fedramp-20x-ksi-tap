@@ -145,22 +145,23 @@ class KsiIndicatorProfilePanelType:
         has_variants = bool(ind_node.get("class_variants"))
 
         # Resolve the initial display statement.
-        # For direct-statement indicators: use description.
-        # For class_variant indicators: use the first class's statement.
-        display_statement = ind_node.get("description", "")
+        # The indicator's own statement (`description`) when the source sent one; otherwise
+        # the first class's statement. `description` and a level's `statement` are null when
+        # the source omitted them, so both reads coalesce to "" for display only.
+        display_statement = ind_node.get("description") or ""
         if has_variants and not display_statement:
             cv = ind_node["class_variants"]
             first_class = ind_node.get("classes", [])[0] if ind_node.get("classes") else None
             if first_class and first_class in cv:
-                display_statement = cv[first_class].get("statement", "")
+                display_statement = cv[first_class].get("statement") or ""
             elif cv:
-                display_statement = next(iter(cv.values())).get("statement", "")
+                display_statement = next(iter(cv.values())).get("statement") or ""
 
         ksi = {
             "entity_id": ind_entity.get("entity_id", ""),
             "code": ind_node.get("code", ""),
             "name": ind_node.get("name", ""),
-            "description": ind_node.get("description", ""),
+            "description": ind_node.get("description") or "",
             "classes": ind_node.get("classes", []),
             "class_variants": ind_node.get("class_variants"),
             "has_variants": has_variants,

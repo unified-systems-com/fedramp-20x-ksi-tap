@@ -25,7 +25,8 @@ class KsiIndicator(BaseModel):
     FIELD_CRUD_SCHEMA: ClassVar[dict[str, Any]] = {
         "code": {"type": "string", "pattern": "^KSI-[A-Z]{3}-[A-Z0-9]{3}$"},
         "name": {"type": "string", "minLength": 1},
-        "description": {"type": "string"},
+        "description": {"type": ["string", "null"]},
+        "force": {"type": ["string", "null"]},
         "classes": {
             "type": "array",
             "items": {"type": "string", "enum": _CLASS_VALUES},
@@ -50,7 +51,8 @@ class KsiIndicator(BaseModel):
             "validation": "jsonschema",
             "schema": {"type": "string", "minLength": 1},
         },
-        "description": {"validation": "jsonschema", "schema": {"type": "string"}},
+        "description": {"validation": "jsonschema", "schema": {"type": ["string", "null"]}},
+        "force": {"validation": "jsonschema", "schema": {"type": ["string", "null"]}},
         "classes": {
             "validation": "jsonschema",
             "schema": {
@@ -90,7 +92,13 @@ class KsiIndicator(BaseModel):
 
     code = models.CharField(max_length=16, blank=True, default="", db_index=True)
     name = models.CharField(max_length=255, blank=True, default="")
-    description = models.TextField(blank=True, default="")
+    # Source `statement`, the indicator-wide requirement text. Null when the source sends
+    # none (unobserved); it is never filled from a class level or defaulted to "".
+    description = models.TextField(null=True, blank=True)
+    # Source indicator-level `force` (RFC 2119 keyword, e.g. "MUST"), null when the source
+    # sends none. Per-class force lives in `class_variants[<class>].force`. The vocabulary
+    # stays open here; the collector's pinned schema is the gate on what upstream may send.
+    force = models.CharField(max_length=16, null=True, blank=True)
     classes = models.JSONField(default=list, blank=True)
     class_variants = models.JSONField(null=True, blank=True)
     controls = models.JSONField(default=list, blank=True)

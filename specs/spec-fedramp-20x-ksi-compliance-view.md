@@ -166,7 +166,7 @@ A dropdown selector allows choosing a FedRAMP Certification Class (a, b, c, d) o
 - Per-session user changes to the dropdown are NOT persisted: refreshing the page returns to the ComplianceContext-derived default. This is intentional — link-sharing requires the dominant class to be a property of the Grid, not a property of the viewer's browser. If a user wants to permanently change the dominant class, they update the ComplianceContext via the standard editor flow (future work) or the service layer.
 - When a specific class is selected:
   - Indicators whose `classes` list does not include the selected class are hidden.
-  - For indicators with `class_variants`, the statement column displays the statement for the selected class (from `class_variants[<class>].statement`) instead of the generic description.
+  - For indicators with `class_variants`, the statement column displays the statement for the selected class (from `class_variants[<class>].statement`) instead of the generic description. A level may carry only a `force` and a null statement (CR26 v33); the column then shows the indicator's own `description`.
   - For indicators with a direct `description` (no class_variants), the statement column continues showing the description unchanged.
 - When "All Classes" is selected:
   - All indicators are shown regardless of their `classes` list.

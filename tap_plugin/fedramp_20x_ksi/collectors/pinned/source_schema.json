@@ -43,7 +43,7 @@
     "ksi_indicator": {
       "type": "object",
       "required": ["name", "controls", "updated"],
-      "oneOf": [
+      "anyOf": [
         {
           "properties": { "statement": {} },
           "required": ["statement"]
@@ -71,17 +71,24 @@
           },
           "additionalProperties": false
         },
-        "terms": { "type": "array", "items": { "type": "string" } }
+        "terms": { "type": "array", "items": { "type": "string" } },
+        "force": { "$ref": "#/$defs/ksi_force" }
       },
       "additionalProperties": false
     },
     "ksi_indicator_level": {
       "type": "object",
-      "required": ["statement"],
+      "minProperties": 1,
       "properties": {
-        "statement": { "type": "string" }
+        "statement": { "type": "string" },
+        "force": { "$ref": "#/$defs/ksi_force" }
       },
       "additionalProperties": false
+    },
+    "ksi_force": {
+      "description": "The requirement's force (RFC 2119 keyword). Upstream's force_enum also allows MUST NOT, SHOULD and SHOULD NOT; the KSI subtree sends only MUST and MAY (CR26 v33, 2026-12-03), so the pin accepts only those two and any other value is drift until reviewed.",
+      "type": "string",
+      "enum": ["MUST", "MAY"]
     },
     "updated_list": {
       "type": "array",

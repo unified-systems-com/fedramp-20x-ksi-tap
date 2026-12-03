@@ -169,7 +169,10 @@
         var cls = badge.getAttribute("data-class");
         if (!cls || !variants[cls]) return;
 
-        var newText = variants[cls].statement || "";
+        // A class level may carry only a force (CR26 v33); show the indicator's own
+        // statement when the level has none of its own.
+        var newText =
+          variants[cls].statement || statementEl.getAttribute("data-indicator-statement") || "";
 
         // Update active badge styling.
         badges.forEach(function (b) {

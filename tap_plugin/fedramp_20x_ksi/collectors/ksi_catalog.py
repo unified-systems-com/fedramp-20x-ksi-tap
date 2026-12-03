@@ -660,6 +660,7 @@ class KSICollector(CollectorBase):
             "code": ind.code,
             "name": ind.name,
             "description": ind.description,
+            "force": ind.force,
             "classes": list(ind.classes or []),
             "class_variants": ind.class_variants,
             "controls": list(ind.controls or []),
@@ -680,22 +681,37 @@ class KSICollector(CollectorBase):
         }
 
     def _indicator_state_from_source(self, code: str, indicator: dict[str, Any]) -> dict[str, Any]:
-        varies = indicator.get("varies_by_class")
-        class_variants = varies if isinstance(varies, dict) else None
-        statement = indicator.get("statement", "") or ""
+        # Store what the source says; null means the source did not send it. The indicator's
+        # own `statement` is kept even when per-class levels exist (CR26 v33 sends both), and
+        # is never copied into a level (req-fedramp-20x-ksi-class-variants).
         classes = self._indicator_classes(indicator)
         return {
             "code": code,
             "name": indicator.get("name", ""),
-            "description": statement if class_variants is None else "",
+            "description": indicator.get("statement"),
+            "force": indicator.get("force"),
             "classes": classes,
-            "class_variants": class_variants,
+            "class_variants": self._class_variants_from_source(indicator.get("varies_by_class")),
             "controls": indicator.get("controls", []) or [],
             "updated_log": indicator.get("updated", []) or [],
             "terms": indicator.get("terms", []) or [],
             "reference": indicator.get("reference", "") or "",
             "reference_url": indicator.get("reference_url", "") or "",
             "status": "published",
+        }
+
+    @staticmethod
+    def _class_variants_from_source(varies: Any) -> dict[str, dict[str, Any]] | None:
+        """Each source class level as exactly `{statement, force}`, null where the level omits it.
+
+        The pinned schema admits only those two keys on a level, so this loses nothing; it makes
+        "the level has no statement of its own" an explicit null instead of a missing key.
+        """
+        if not isinstance(varies, dict):
+            return None
+        return {
+            cls: {"statement": level.get("statement"), "force": level.get("force")}
+            for cls, level in varies.items()
         }
 
     def _indicator_classes(self, indicator: dict[str, Any]) -> list[str]:

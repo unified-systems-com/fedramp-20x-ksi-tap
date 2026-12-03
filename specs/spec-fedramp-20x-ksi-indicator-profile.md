@@ -118,7 +118,7 @@ The requirement statement is the core content of the profile.
 
 #### Implementation
 - For indicators with a direct `description`: display the statement text in a readable block.
-- For indicators with `class_variants`: display the statement for the currently active class. Class badges in the header toggle which variant is shown (same per-row toggle pattern as the compliance view, with fade transition).
+- For indicators with `class_variants`: display the statement for the currently active class, or the indicator's own `description` when that class's level has a null statement (a force-only level, CR26 v33). Class badges in the header toggle which variant is shown (same per-row toggle pattern as the compliance view, with fade transition).
 - The statement section should have comfortable typography: larger font size than table cells, good line-height, adequate padding.
 - If the statement contains markdown-style formatting (e.g., `**Optional:**`), render it as styled text rather than raw markdown syntax.
 

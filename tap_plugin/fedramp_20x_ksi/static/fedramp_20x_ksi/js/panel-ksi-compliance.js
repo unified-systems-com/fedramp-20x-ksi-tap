@@ -157,7 +157,9 @@
    */
   function resolveStatement(row, cls) {
     if (cls !== "all" && row.class_variants && row.class_variants[cls]) {
-      return row.class_variants[cls].statement || "";
+      // A class level may carry only a force (CR26 v33): fall back to the indicator's
+      // own statement when the level has none of its own.
+      return row.class_variants[cls].statement || row.description || "";
     }
     return row.description || "";
   }
