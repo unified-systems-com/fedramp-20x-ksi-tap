@@ -445,7 +445,11 @@ class KSICollector(CollectorBase):
         # upstream schema is actively evolving, so a single run frequently surfaces
         # multiple drift points; recording each gives the operator a complete
         # picture in one cycle instead of forcing iterative whack-a-mole.
-        validator = jsonschema.Draft202012Validator(schema)
+        # A FormatChecker makes the pin's `format` keywords assertions, not annotations:
+        # `date` is enforced. `uri` is NOT checkable here (jsonschema needs rfc3987, which
+        # tap's environment does not ship), so a URI field that must be constrained also
+        # carries a `pattern` in the pin (the `issue` link on an `updated` entry does).
+        validator = jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker())
         schema_errors = list(validator.iter_errors(source))
         recorded = 0
         for exc in schema_errors:
