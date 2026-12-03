@@ -69,6 +69,25 @@ CLASS_LABELS: dict[str, str] = {
 }
 
 
+def initial_display_statement(ind_node: dict[str, Any]) -> str:
+    """The statement the profile paints first.
+
+    The initially active class is the first one (the template marks its badge active), so
+    show that class's own statement, falling back to the indicator's statement
+    (`description`) when the level has none — the same rule the badge toggle applies.
+    `description` and a level's `statement` are null when the source omitted them, so both
+    reads coalesce to "" for display only.
+    """
+    cv = ind_node.get("class_variants") or {}
+    statement = ""
+    if cv:
+        classes = ind_node.get("classes") or []
+        first_class = classes[0] if classes else None
+        level = cv.get(first_class) if first_class in cv else next(iter(cv.values()))
+        statement = (level or {}).get("statement") or ""
+    return statement or ind_node.get("description") or ""
+
+
 class KsiIndicatorProfilePanelType:
     """Panel type for the FedRAMP 20x KSI indicator profile page."""
 
@@ -145,17 +164,7 @@ class KsiIndicatorProfilePanelType:
         has_variants = bool(ind_node.get("class_variants"))
 
         # Resolve the initial display statement.
-        # The indicator's own statement (`description`) when the source sent one; otherwise
-        # the first class's statement. `description` and a level's `statement` are null when
-        # the source omitted them, so both reads coalesce to "" for display only.
-        display_statement = ind_node.get("description") or ""
-        if has_variants and not display_statement:
-            cv = ind_node["class_variants"]
-            first_class = ind_node.get("classes", [])[0] if ind_node.get("classes") else None
-            if first_class and first_class in cv:
-                display_statement = cv[first_class].get("statement") or ""
-            elif cv:
-                display_statement = next(iter(cv.values())).get("statement") or ""
+        display_statement = initial_display_statement(ind_node)
 
         ksi = {
             "entity_id": ind_entity.get("entity_id", ""),

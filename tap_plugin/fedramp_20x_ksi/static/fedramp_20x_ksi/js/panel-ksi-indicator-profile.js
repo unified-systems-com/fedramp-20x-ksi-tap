@@ -158,6 +158,8 @@
       return;
     }
     if (!variants) return;
+    // Map lookup rather than a computed member read (Codacy object-injection rule).
+    var variantMap = new Map(Object.entries(variants));
 
     var badges = document.querySelectorAll(
       ".ksi-profile-classes .ksi-class-badge--clickable"
@@ -167,12 +169,13 @@
     badges.forEach(function (badge) {
       badge.addEventListener("click", function () {
         var cls = badge.getAttribute("data-class");
-        if (!cls || !variants[cls]) return;
+        if (!cls || !variantMap.get(cls)) return;
 
         // A class level may carry only a force (CR26 v33); show the indicator's own
         // statement when the level has none of its own.
+        var level = variantMap.get(cls);
         var newText =
-          variants[cls].statement || statementEl.getAttribute("data-indicator-statement") || "";
+          level.statement || statementEl.getAttribute("data-indicator-statement") || "";
 
         // Update active badge styling.
         badges.forEach(function (b) {
