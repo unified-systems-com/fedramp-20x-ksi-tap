@@ -1,8 +1,8 @@
-"""The indicator profile reads gryphon results in both shapes, failing closed otherwise."""
+"""The shared search-result reader (panels/search_shapes.py) reads both shapes, failing closed otherwise."""
 
 from __future__ import annotations
 
-from tap_plugin.fedramp_20x_ksi.panels.indicator_profile import edge_body, node_body, node_entity
+from tap_plugin.fedramp_20x_ksi.panels.search_shapes import edge_body, node_body, node_entity
 
 ENVELOPED = {"entity": {"entity_id": "e1", "entity_type": "t"}, "node": {"code": "X"}}
 FLAT = {"entity_id": "e1", "entity_type": "t", "data": {"code": "X"}}

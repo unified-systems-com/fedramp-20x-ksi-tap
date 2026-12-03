@@ -55,7 +55,7 @@
     };
   }
 
-  function buildRows(subgraph) {
+  function buildRows(subgraph, containsEdgeType) {
     var nodes = subgraph.nodes || [];
     var edges = subgraph.edges || [];
 
@@ -71,12 +71,14 @@
       }
     }
 
-    // Build indicator-to-theme mapping from CONTAINS_INDICATOR edges.
+    // Build indicator-to-theme mapping from CONTAINS_INDICATOR edges. The type is the
+    // declared slug the server reads from edges/CONTAINS_INDICATOR.edge.json
+    // (CONTAINS_INDICATOR__fedramp_20x_ksi); it is never spelled here.
     var indicatorToTheme = {};
     for (var j = 0; j < edges.length; j++) {
       var e = edges[j];
       var edgeData = e.edge || e;
-      if (edgeData.edge_type === "CONTAINS_INDICATOR") {
+      if (containsEdgeType && edgeData.edge_type === containsEdgeType) {
         indicatorToTheme[edgeData.to_entity_id] = edgeData.from_entity_id;
       }
     }
@@ -232,7 +234,17 @@
       return;
     }
 
-    var rows = buildRows(subgraph);
+    var containsEdgeType = "";
+    var edgeTypeEl = document.getElementById("ksi-contains-edge-type-" + panelId);
+    if (edgeTypeEl) {
+      try {
+        containsEdgeType = JSON.parse(edgeTypeEl.textContent) || "";
+      } catch (e) {
+        // Malformed payload — no theme join; rows still render.
+      }
+    }
+
+    var rows = buildRows(subgraph, containsEdgeType);
     var totalCount = rows.length;
 
     // Pre-compute search blobs.

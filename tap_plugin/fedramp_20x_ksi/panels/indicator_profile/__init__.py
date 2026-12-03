@@ -12,6 +12,7 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from tap_plugin.fedramp_20x_ksi.panels.search_shapes import edge_body, node_body, node_entity
 from tap_web.utils import safe_json
 
 
@@ -86,40 +87,6 @@ def initial_display_statement(ind_node: dict[str, Any]) -> str:
         if statement is not None:
             return statement
     return ind_node.get("description") or ""
-
-
-def node_entity(n: dict[str, Any]) -> dict[str, Any]:
-    """A search result node's spine fields, in either result shape.
-
-    Gryphon results arrive either enveloped (`{"entity": {...}, "node": {...}}`) or flat
-    (spine fields at the top level, body under `data`), which is what the current core
-    returns. The compliance view's JS already reads both (`spine()` in
-    panel-ksi-compliance.js). The shape is chosen by which key is present, never by
-    truthiness, and anything that is neither shape reads as empty (fail closed).
-    """
-    if "entity" in n:
-        ent = n["entity"]
-        return ent if isinstance(ent, dict) else {}
-    return n if "entity_id" in n else {}
-
-
-def node_body(n: dict[str, Any]) -> dict[str, Any]:
-    """A search result node's model fields: `node` when enveloped, `data` when flat."""
-    if "entity" in n:
-        body = n.get("node")
-    elif "entity_id" in n:
-        body = n.get("data")
-    else:
-        body = None
-    return body if isinstance(body, dict) else {}
-
-
-def edge_body(e: dict[str, Any]) -> dict[str, Any]:
-    """A search result edge's fields: `edge` when enveloped, the edge itself when flat."""
-    if "edge" in e:
-        body = e["edge"]
-        return body if isinstance(body, dict) else {}
-    return e if "edge_type" in e else {}
 
 
 def force_for_class(ind_node: dict[str, Any], cls: str) -> str | None:

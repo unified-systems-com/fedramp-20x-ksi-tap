@@ -711,6 +711,172 @@ class TestForceDisplay:
 
 
 # ---------------------------------------------------------------------------
+# Panels on the live search-result shape (v0.5.7): findings panels and theme grouping
+# ---------------------------------------------------------------------------
+
+
+def _seed_finding_for(ksi_code: str) -> dict[str, str]:
+    """GRIFT-import one asset carrying one open finding that concerns `ksi_code` and cites evidence."""
+    import uuid as _uuid
+
+    from tap_grid.grift import grift_import
+    from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+    ids = {
+        "asset": str(_uuid.uuid7()),
+        "finding": str(_uuid.uuid7()),
+        "evidence": str(_uuid.uuid7()),
+        "ksi": str(KsiIndicator.objects.get(code=ksi_code).entity_id),
+    }
+
+    def node(eid, etype, name, body):
+        return {"entity": {"entity_id": eid, "entity_type": etype, "name": name, "dimensions": {}}, "node": {"name": name, **body}}
+
+    def edge(etype, src, dst, props):
+        return {
+            "entity": {"entity_id": str(_uuid.uuid7()), "entity_type": "edge", "dimensions": {}},
+            "edge": {"from_entity_id": src, "to_entity_id": dst, "edge_type": etype, "properties": props},
+        }
+
+    document = {
+        "_reserved": {},
+        "batches": [
+            {
+                "batch_entity": {"entity_id": str(_uuid.uuid7()), "entity_type": "batch", "name": "finding panels test", "dimensions": {}},
+                "batch_node": {"source": "tests", "name": "finding panels test", "description": "d"},
+                "nodes": [
+                    node(ids["asset"], "compliance_core__compliance_boundary", "Test Asset", {}),
+                    node(ids["finding"], "compliance_core__compliance_finding", "Test Finding",
+                         {"status": "open", "summary": "s", "description": "d"}),
+                    node(ids["evidence"], "compliance_core__compliance_evidence", "Test Evidence", {"kind": "attestation"}),
+                ],
+                "edges": [
+                    edge("CARRIES_COMPLIANCE_FINDING__compliance_core", ids["asset"], ids["finding"], {}),
+                    edge("CONCERNS_COMPLIANCE_CONTROL__compliance_core", ids["finding"], ids["ksi"], {"relationship_type": "violation"}),
+                    edge("CITES_COMPLIANCE_EVIDENCE__compliance_core", ids["finding"], ids["evidence"], {"support_kind": "violation"}),
+                ],
+            }
+        ],
+    }
+    from tap_grid.grift.upgrade import build_header
+
+    document["metadata"] = build_header(document)
+    result = grift_import(document)
+    assert result.success, result
+    return ids
+
+
+def _bundle_search(bundle: str, name: str | None = None):
+    from tap_grid.models import Search
+
+    doc = json.loads((Path(__file__).resolve().parents[1] / "grift" / bundle).read_text())
+    spec = next(
+        n["node"]
+        for b in doc["batches"]
+        for n in b["nodes"]
+        if n["entity"]["entity_type"] == "search" and (name is None or n["node"]["name"] == name)
+    )
+    return Search(
+        search_type=spec["search_type"], root=spec["root"], name=spec["name"], definition=spec["definition"],
+        default_limit=spec["default_limit"], max_limit=spec["max_limit"],
+    )
+
+
+@pytest.mark.django_db(transaction=True, databases=["default", "search_readonly"])
+class TestPanelsOnLiveSearchShape:
+    """Each of these rendered nothing on current core, which returns flat search nodes."""
+
+    KSI = "KSI-CED-RAT"
+
+    def _land(self):
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+        return _seed_finding_for(self.KSI)
+
+    def test_findings_page_rows(self, isolate_collector_registry):
+        from tap_grid.search import execute_search
+        from tap_plugin.fedramp_20x_ksi.panels.findings_table_helpers import build_findings_rows
+
+        ids = self._land()
+        result = execute_search(_bundle_search("findings-page.grift.json"), layer="extended")
+        rows = build_findings_rows(result.get("results", result))
+        assert [(r["finding_id"], r["title"], r["system_name"], r["ksi_code"], r["ksi_relationship"]) for r in rows] == [
+            (ids["finding"], "Test Finding", "Test Asset", self.KSI, "violation")
+        ]
+
+    def test_finding_profile(self, isolate_collector_registry):
+        from django.test import RequestFactory
+        from tap_plugin.fedramp_20x_ksi.panels.finding_profile import KsiFindingProfilePanelType as P
+
+        ids = self._land()
+        ctx = P.get_view_context(None, RequestFactory().get("/x", {"entity_id": ids["finding"]}))
+        assert ctx["finding_error"] is None, ctx["finding_error"]
+        assert ctx["finding"]["name"] == "Test Finding"
+        assert [s["name"] for s in ctx["finding_systems"]] == ["Test Asset"]
+        assert ctx["finding_ksis_count"] == 1 and self.KSI in ctx["finding_ksis_json"]
+        assert ctx["finding_evidence_count"] == 1 and "Test Evidence" in ctx["finding_evidence_json"]
+
+    def test_instance_findings_rows(self, isolate_collector_registry):
+        # The asset-page search from spec-fedramp-20x-ksi-instance-findings.md (Data Loading),
+        # with the edge and node types fully named.
+        from tap_grid.models import Search
+        from tap_grid.search import execute_search
+        from tap_plugin.fedramp_20x_ksi.panels.instance_findings import _build_rows
+
+        ids = self._land()
+        search = Search(
+            search_type="gryphon", root="node", name="instance-findings",
+            definition={"query": [
+                "MATCH (asset)-[hf:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)",
+                "WHERE asset.entity_id = $entity_id",
+                "OPTIONAL MATCH (f)-[he:CITES_COMPLIANCE_EVIDENCE__compliance_core]->(ev:compliance_core__compliance_evidence)",
+                "OPTIONAL MATCH (f)-[ri:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(ksi:fedramp_20x_ksi__ksi_indicator)",
+                "RETURN asset, hf, f, he, ev, ri, ksi",
+            ]},
+            default_limit=200, max_limit=500,
+        )
+        result = execute_search(search, inputs={"entity_id": ids["asset"]}, layer="extended")
+        rows = _build_rows(result.get("results", result), ids["asset"])
+        assert len(rows) == 1, rows
+        assert rows[0]["name"] == "Test Finding" and rows[0]["ksi_code"] == self.KSI and rows[0]["verdict"] == "violation"
+        assert [e["name"] for e in rows[0]["evidence"]] == ["Test Evidence"]
+
+    def test_indicator_profile_findings_table(self, isolate_collector_registry):
+        from tap_plugin.fedramp_20x_ksi.panels.indicator_profile import _load_findings_rows
+
+        ids = self._land()
+        rows = _load_findings_rows(ids["ksi"])
+        assert [(r["finding_name"], r["system_name"], r["finding_relationship"]) for r in rows] == [
+            ("Test Finding", "Test Asset", "violation")
+        ]
+
+    def test_compliance_search_edges_carry_the_declared_type(self, isolate_collector_registry):
+        # The compliance view joins indicators to themes on CONTAINS_INDICATOR edges. The type it
+        # matches comes from the plugin's own edge definition; every edge the page's search returns
+        # must carry exactly that type, and every indicator must have a theme.
+        from tap_grid.search import execute_search
+        from tap_plugin.fedramp_20x_ksi.edge_types import CONTAINS_INDICATOR
+        from tap_plugin.fedramp_20x_ksi.panels.search_shapes import edge_body, node_entity
+
+        assert CONTAINS_INDICATOR == "CONTAINS_INDICATOR__fedramp_20x_ksi"
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+        result = execute_search(_bundle_search("ksi-compliance-page.grift.json"), layer="extended")
+        sub = result.get("results", result)
+        edges = [edge_body(e) for e in sub["edges"]]
+        assert edges and {e["edge_type"] for e in edges} == {CONTAINS_INDICATOR}
+        indicators = {str(node_entity(n)["entity_id"]) for n in sub["nodes"] if node_entity(n).get("entity_type") == "fedramp_20x_ksi__ksi_indicator"}
+        assert indicators and indicators <= {str(e["to_entity_id"]) for e in edges}
+
+    def test_compliance_view_hands_the_declared_type_to_the_page(self):
+        from tap_plugin.fedramp_20x_ksi.edge_types import CONTAINS_INDICATOR
+
+        js = (Path(__file__).resolve().parents[1] / "static" / "fedramp_20x_ksi" / "js" / "panel-ksi-compliance.js").read_text()
+        html = (Path(__file__).resolve().parents[1] / "templates" / "fedramp_20x_ksi" / "panels" / "compliance_view.html").read_text()
+        assert '"CONTAINS_INDICATOR"' not in js and CONTAINS_INDICATOR not in js  # never spelled in the JS
+        assert "edgeData.edge_type === containsEdgeType" in js
+        assert "ksi-contains-edge-type-{{ panel.entity_id }}" in html and "ksi_contains_edge_type_json" in html
+
+
+# ---------------------------------------------------------------------------
 # Live fetch (network) — opt-in
 # ---------------------------------------------------------------------------
 

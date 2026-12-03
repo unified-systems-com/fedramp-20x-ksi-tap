@@ -15,6 +15,8 @@ import logging
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from tap_plugin.fedramp_20x_ksi.panels.search_shapes import edge_body, node_body, node_entity
+
 from tap_web.utils import safe_json
 
 # Verdict aggregation deferred — see spec-fedramp-20x-ksi-finding.md
@@ -163,24 +165,24 @@ class KsiFindingProfilePanelType:
 
         nodes_by_id: dict[str, dict[str, Any]] = {}
         for n in nodes:
-            ent = n.get("entity") or {}
+            ent = node_entity(n)
             eid = ent.get("entity_id")
             if eid:
-                nodes_by_id[eid] = n
+                nodes_by_id[str(eid)] = n
 
         finding_node = nodes_by_id.get(entity_id)
-        if finding_node is None or (finding_node.get("entity") or {}).get("entity_type") != "compliance_core__compliance_finding":
+        if finding_node is None or node_entity(finding_node).get("entity_type") != "compliance_core__compliance_finding":
             return {"finding_error": "Finding not found.", "finding": None}
 
-        f_ent = finding_node.get("entity") or {}
-        f_body = finding_node.get("node") or {}
+        f_ent = node_entity(finding_node)
+        f_body = node_body(finding_node)
 
         systems: list[dict[str, Any]] = []
         ksis: list[dict[str, Any]] = []
         evidence: list[dict[str, Any]] = []
 
         for edge in edges:
-            ebody = edge.get("edge") or {}
+            ebody = edge_body(edge)
             etype = ebody.get("edge_type")
             from_id = ebody.get("from_entity_id")
             to_id = ebody.get("to_entity_id")
@@ -190,8 +192,8 @@ class KsiFindingProfilePanelType:
                 sys_node = nodes_by_id.get(from_id or "")
                 if sys_node is None:
                     continue
-                sys_ent = sys_node.get("entity") or {}
-                sys_body = sys_node.get("node") or {}
+                sys_ent = node_entity(sys_node)
+                sys_body = node_body(sys_node)
                 systems.append(
                     {
                         "entity_id": sys_ent.get("entity_id", ""),
@@ -203,8 +205,8 @@ class KsiFindingProfilePanelType:
                 ksi_node = nodes_by_id.get(to_id or "")
                 if ksi_node is None:
                     continue
-                ksi_ent = ksi_node.get("entity") or {}
-                ksi_body = ksi_node.get("node") or {}
+                ksi_ent = node_entity(ksi_node)
+                ksi_body = node_body(ksi_node)
                 ksis.append(
                     {
                         "entity_id": ksi_ent.get("entity_id", ""),
@@ -218,8 +220,8 @@ class KsiFindingProfilePanelType:
                 ev_node = nodes_by_id.get(to_id or "")
                 if ev_node is None:
                     continue
-                ev_ent = ev_node.get("entity") or {}
-                ev_body = ev_node.get("node") or {}
+                ev_ent = node_entity(ev_node)
+                ev_body = node_body(ev_node)
                 ev_created_iso = ev_ent.get("created_at")
                 ev_updated_iso = ev_ent.get("updated_at")
                 evidence.append(

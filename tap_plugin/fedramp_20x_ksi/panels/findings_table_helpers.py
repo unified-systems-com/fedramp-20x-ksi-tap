@@ -14,15 +14,18 @@ import math
 from datetime import UTC, datetime
 from typing import Any
 
+from tap_plugin.fedramp_20x_ksi.panels.search_shapes import edge_body, node_body, node_entity
+
 logger = logging.getLogger(__name__)
 
 
 def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     """Walk the gryphon subgraph envelope and emit a flat row payload.
 
-    Envelope shape: each node is {"entity": {...}, "node": {...}, ...} with
-    entity-spine fields under "entity" and domain fields under "node". Edges
-    follow the same nested shape under "entity" / "edge".
+    Nodes and edges are read with the shared shape reader (panels/search_shapes.py), which
+    accepts the enveloped shape ({"entity", "node"} / {"edge"}) and the flat shape current
+    core returns (spine fields at the top level, body under "data"), and fails closed on
+    anything else.
 
     Each row carries everything either panel needs:
       finding_id, title, system_name, system_id, summary, description,
@@ -30,26 +33,26 @@ def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
     """
     nodes_by_id: dict[str, dict[str, Any]] = {}
     for n in envelope.get("nodes", []):
-        ent = n.get("entity") or {}
+        ent = node_entity(n)
         eid = ent.get("entity_id")
         if eid:
-            nodes_by_id[eid] = n
+            nodes_by_id[str(eid)] = n
 
     parents_by_finding: dict[str, str] = {}
     ksi_links_by_finding: dict[str, dict[str, Any]] = {}
     for edge in envelope.get("edges", []):
-        edge_body = edge.get("edge") or {}
-        et = edge_body.get("edge_type")
+        eb = edge_body(edge)
+        et = eb.get("edge_type")
         if et == "CARRIES_COMPLIANCE_FINDING__compliance_core":
-            finding_id = edge_body.get("to_entity_id")
-            parent_id = edge_body.get("from_entity_id")
+            finding_id = eb.get("to_entity_id")
+            parent_id = eb.get("from_entity_id")
             if finding_id and parent_id and finding_id not in parents_by_finding:
                 parents_by_finding[finding_id] = parent_id
         elif et == "CONCERNS_COMPLIANCE_CONTROL__compliance_core":
-            finding_id = edge_body.get("from_entity_id")
-            ksi_id = edge_body.get("to_entity_id")
+            finding_id = eb.get("from_entity_id")
+            ksi_id = eb.get("to_entity_id")
             if finding_id and ksi_id and finding_id not in ksi_links_by_finding:
-                rel = (edge_body.get("properties") or {}).get("relationship_type", "")
+                rel = (eb.get("properties") or {}).get("relationship_type", "")
                 ksi_links_by_finding[finding_id] = {
                     "ksi_id": ksi_id,
                     "relationship": rel,
@@ -57,7 +60,7 @@ def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
 
     rows: list[dict[str, Any]] = []
     for n in envelope.get("nodes", []):
-        ent = n.get("entity") or {}
+        ent = node_entity(n)
         if ent.get("entity_type") != "compliance_core__compliance_finding":
             continue
 
@@ -68,9 +71,9 @@ def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
         parent_id = parents_by_finding.get(finding_id)
         parent = nodes_by_id.get(parent_id or "") if parent_id else None
 
-        finding_body = n.get("node") or {}
-        parent_ent = (parent or {}).get("entity") or {}
-        parent_body = (parent or {}).get("node") or {}
+        finding_body = node_body(n)
+        parent_ent = node_entity(parent or {})
+        parent_body = node_body(parent or {})
 
         ksi_link = ksi_links_by_finding.get(finding_id) or {}
         ksi_id = ksi_link.get("ksi_id") or ""
@@ -78,8 +81,8 @@ def build_findings_rows(envelope: dict[str, Any]) -> list[dict[str, Any]]:
         ksi_name = ""
         if ksi_id:
             ksi_node = nodes_by_id.get(ksi_id) or {}
-            ksi_body = ksi_node.get("node") or {}
-            ksi_ent = ksi_node.get("entity") or {}
+            ksi_body = node_body(ksi_node)
+            ksi_ent = node_entity(ksi_node)
             ksi_code = ksi_body.get("code") or ""
             ksi_name = ksi_ent.get("name") or ksi_body.get("name") or ""
 

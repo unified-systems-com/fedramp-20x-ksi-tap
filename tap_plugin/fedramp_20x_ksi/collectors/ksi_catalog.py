@@ -56,6 +56,7 @@ from tap_cares.collectors import (
 )
 from tap_cares.run_report import Scope
 from tap_grid.grift.upgrade import build_header
+from tap_plugin.fedramp_20x_ksi.edge_types import CONTAINS_INDICATOR
 
 if TYPE_CHECKING:
     from tap_cares.run_context import CollectionContext
@@ -924,14 +925,14 @@ class KSICollector(CollectorBase):
     def _contains_indicator_edge(self, theme_code: str, ind_code: str) -> dict[str, Any]:
         return {
             "entity": {
-                "entity_id": self._ns_uuid("edge:CONTAINS_INDICATOR__fedramp_20x_ksi", f"{theme_code}->{ind_code}"),
+                "entity_id": self._ns_uuid(f"edge:{CONTAINS_INDICATOR}", f"{theme_code}->{ind_code}"),
                 "entity_type": "edge",
                 "dimensions": {"compliance": "fedramp-20x"},
             },
             "edge": {
                 "from_entity_id": self._ns_uuid("fedramp_20x_ksi__ksi_theme", theme_code),
                 "to_entity_id": self._ns_uuid("fedramp_20x_ksi__ksi_indicator", ind_code),
-                "edge_type": "CONTAINS_INDICATOR__fedramp_20x_ksi",
+                "edge_type": CONTAINS_INDICATOR,
                 "properties": {},
             },
         }

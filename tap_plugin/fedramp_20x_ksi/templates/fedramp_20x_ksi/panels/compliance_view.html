@@ -38,5 +38,9 @@
     <script type="application/json"
             id="ksi-default-class-{{ panel.entity_id }}">{{ ksi_default_class_json|safe }}</script>
 
+    {% comment %}The theme->indicator edge type, read from this plugin's own edge definition (edges/CONTAINS_INDICATOR.edge.json), so the JS join never spells it. See req-ksi-compview-grouping.{% endcomment %}
+    <script type="application/json"
+            id="ksi-contains-edge-type-{{ panel.entity_id }}">{{ ksi_contains_edge_type_json|safe }}</script>
+
     {% endif %}
 </div>
