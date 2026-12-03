@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.5.4](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.3...v0.5.4) (2026-12-03)
+
+
+### Bug Fixes
+
+* fall back to the indicator statement only for a null class statement ([4984112](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/4984112a9779afaac1e01c8240ea7847a74f2954))
+* follow FedRAMP's force_by_class release in the KSI pin and grid ([497004b](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/497004baa6895e43411b29904f0ccb455bb6175e))
+* follow FedRAMP's force_by_class release in the KSI pin and grid ([0e8f825](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/0e8f8254c46f331412d7b4a17c4f6de19bf44cce))
+* paint the active class's statement first; clear Codacy object-injection hits ([0cf15a1](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/0cf15a1f21be5fd5bf52584f5e898ee13bc4b980))
+
 ## [0.5.3](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.2...v0.5.3) (2026-12-03)
 
 
