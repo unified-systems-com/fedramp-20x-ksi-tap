@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.5.2](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.1...v0.5.2) (2026-12-03)
+
+
+### Features
+
+* cut over the KSI catalog collector to the run report (tap[#1447](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/issues/1447)) ([068e362](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/068e362f0af94247920d0ec650414dc449cbd7d9))
+* cut over to the run report (tap[#1447](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/issues/1447)) ([8b5fb55](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/8b5fb553257e603c91e6833501a1b1cef675a6b6))
+* require core v0.6.4, the run report's release ([c77a675](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/c77a6756e156ac4e305b3bb31323471af588c019))
+
 ## [0.5.1](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.0...v0.5.1) (2026-11-29)
 
 
