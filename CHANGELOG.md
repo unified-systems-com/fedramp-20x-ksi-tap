@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.3](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.2...v0.5.3) (2026-12-03)
+
+
+### Bug Fixes
+
+* accept the optional issue link on an updated entry ([1b61033](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/1b61033e4840060e6d7cda694ec3ce6a9a933072))
+* accept the optional issue link on an updated entry ([fd3542a](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/fd3542acdbfefb7f6699074c7735811a61613f72))
+* assert the pin's formats, and require an https issue link ([6552875](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/6552875c3bb0e0c4f932134f2bba39917f908d0b))
+
+
+### Documentation
+
+* **spec:** record the format assertion and the https-only issue link ([47ac9e3](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/47ac9e35b5e945d393b231307816decdd9ecc7e6))
+
 ## [0.5.2](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.1...v0.5.2) (2026-12-03)
 
 
