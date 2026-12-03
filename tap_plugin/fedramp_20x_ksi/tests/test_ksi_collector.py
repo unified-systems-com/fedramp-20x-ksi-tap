@@ -543,6 +543,13 @@ class TestCr26V33ForceByClass:
         _cr26_indicator(doc, self.TOP_FORCE)["force"] = "MUST NOT"
         self._drift(doc)
 
+    def test_indicator_level_may_is_drift(self, isolate_collector_registry):
+        # Only an indicator-level MUST has a ruled meaning (Class A applicability,
+        # req-fedramp-20x-ksi-classes-4); any other value stops the run for review.
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        _cr26_indicator(doc, self.TOP_FORCE)["force"] = "MAY"
+        self._drift(doc)
+
     def test_empty_level_is_drift(self, isolate_collector_registry):
         # Mirrors upstream's class_content (minProperties 1): a level must say something.
         doc = _load_fixture(_CR26_V33_FIXTURE)
@@ -555,6 +562,84 @@ class TestCr26V33ForceByClass:
         del indicator["statement"]
         del indicator["varies_by_class"]
         self._drift(doc)
+
+
+# ---------------------------------------------------------------------------
+# Class A for top-level-force indicators (req-fedramp-20x-ksi-classes-4, Q57b 2026-12-03)
+# ---------------------------------------------------------------------------
+
+
+def _top_level_force_codes(doc: dict) -> set[str]:
+    """Read from the fixture, not hard-coded: indicators with a top-level force and no levels."""
+    return {
+        code
+        for theme in doc["KSI"].values()
+        for code, ind in theme["indicators"].items()
+        if "force" in ind and "varies_by_class" not in ind
+    }
+
+
+@pytest.mark.django_db(transaction=True)
+class TestClassAForTopLevelForce:
+    def test_fixture_has_the_three(self):
+        # The interim reading rests on exactly three indicators carrying a top-level MUST.
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        codes_ = _top_level_force_codes(doc)
+        assert codes_ == {"KSI-CMT-LMC", "KSI-CNA-RNT", "KSI-SVC-SIN"}
+        assert {_cr26_indicator(doc, c)["force"] for c in codes_} == {"MUST"}
+
+    def test_top_level_force_indicators_land_with_class_a(self, isolate_collector_registry):
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+        for code in _top_level_force_codes(doc):
+            assert KsiIndicator.objects.get(code=code).classes == ["a", "b", "c", "d"], code
+
+    def test_indicator_without_top_level_force_keeps_b_c_d(self, isolate_collector_registry):
+        # The legacy fixture's statement-only indicators carry no force and no levels.
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+        doc = _load_fixture()
+        code = next(
+            code
+            for theme in doc["KSI"].values()
+            for code, ind in theme["indicators"].items()
+            if "force" not in ind and "varies_by_class" not in ind
+        )
+        run_collection(_register_and_fetch(_make_collector_with_fixture()))
+        assert KsiIndicator.objects.get(code=code).classes == ["b", "c", "d"]
+
+    def test_class_a_view_lists_the_three(self, isolate_collector_registry):
+        # Runs the compliance page's own search (read from its GRIFT bundle) and applies the
+        # compliance view's class filter (panel-ksi-compliance.js: classes.indexOf(cls) !== -1).
+        from tap_grid.models import Search
+        from tap_grid.search import execute_search
+
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+
+        bundle = json.loads((Path(__file__).resolve().parents[1] / "grift" / "ksi-compliance-page.grift.json").read_text())
+        spec = next(
+            n["node"] for b in bundle["batches"] for n in b["nodes"] if n["entity"]["entity_type"] == "search"
+        )
+        search = Search(
+            search_type=spec["search_type"],
+            root=spec["root"],
+            name=spec["name"],
+            definition=spec["definition"],
+            default_limit=spec["default_limit"],
+            max_limit=spec["max_limit"],
+        )
+        result = execute_search(search, layer="extended")
+        subgraph = result.get("results", result)
+        class_a = {
+            n["node"]["code"]
+            for n in subgraph["nodes"]
+            if n["entity"]["entity_type"] == "fedramp_20x_ksi__ksi_indicator"
+            and "a" in (n["node"].get("classes") or [])
+        }
+        assert _top_level_force_codes(doc) <= class_a
 
 
 # ---------------------------------------------------------------------------
