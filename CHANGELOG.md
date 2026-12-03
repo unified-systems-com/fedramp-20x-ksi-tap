@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.5](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.4...v0.5.5) (2026-12-03)
+
+
+### Bug Fixes
+
+* apply top-level-force KSIs to Class A ([d94d136](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/d94d1369c373191e61bef13c165e5cde4d306958))
+* apply top-level-force KSIs to Class A ([03dd3dd](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/03dd3dd7409a25a7d6c65f694b5a54f50cb02138))
+
 ## [0.5.4](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.3...v0.5.4) (2026-12-03)
 
 
