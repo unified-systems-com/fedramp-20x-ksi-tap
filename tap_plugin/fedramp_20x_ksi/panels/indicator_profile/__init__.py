@@ -94,21 +94,32 @@ def node_entity(n: dict[str, Any]) -> dict[str, Any]:
     Gryphon results arrive either enveloped (`{"entity": {...}, "node": {...}}`) or flat
     (spine fields at the top level, body under `data`), which is what the current core
     returns. The compliance view's JS already reads both (`spine()` in
-    panel-ksi-compliance.js); this is the same rule.
+    panel-ksi-compliance.js). The shape is chosen by which key is present, never by
+    truthiness, and anything that is neither shape reads as empty (fail closed).
     """
-    ent = n.get("entity")
-    return ent if isinstance(ent, dict) else n
+    if "entity" in n:
+        ent = n["entity"]
+        return ent if isinstance(ent, dict) else {}
+    return n if "entity_id" in n else {}
 
 
 def node_body(n: dict[str, Any]) -> dict[str, Any]:
-    """A search result node's model fields, in either result shape (see node_entity)."""
-    return n.get("node") or n.get("data") or {}
+    """A search result node's model fields: `node` when enveloped, `data` when flat."""
+    if "entity" in n:
+        body = n.get("node")
+    elif "entity_id" in n:
+        body = n.get("data")
+    else:
+        body = None
+    return body if isinstance(body, dict) else {}
 
 
 def edge_body(e: dict[str, Any]) -> dict[str, Any]:
-    """A search result edge's fields, in either result shape (`e.edge || e` in the JS)."""
-    body = e.get("edge")
-    return body if isinstance(body, dict) else e
+    """A search result edge's fields: `edge` when enveloped, the edge itself when flat."""
+    if "edge" in e:
+        body = e["edge"]
+        return body if isinstance(body, dict) else {}
+    return e if "edge_type" in e else {}
 
 
 def force_for_class(ind_node: dict[str, Any], cls: str) -> str | None:

@@ -348,18 +348,17 @@
             return wrap;
           }
           wrap.className += " ksi-force-list";
-          var cls = row.classes || [];
-          for (var i = 0; i < cls.length; i++) {
-            var fc = forceForClass(row, cls[i]);
-            if (!fc) continue;
+          (row.classes || []).forEach(function (c) {
+            var fc = forceForClass(row, c);
+            if (!fc) return;
             var item = document.createElement("span");
             var label = document.createElement("span");
             label.className = "ksi-force-class";
-            label.textContent = String(cls[i]).toUpperCase();
+            label.textContent = String(c).toUpperCase();
             item.appendChild(label);
-            item.appendChild(forcePill(fc, cls[i]));
+            item.appendChild(forcePill(fc, c));
             wrap.appendChild(item);
-          }
+          });
           return wrap;
         },
       },
