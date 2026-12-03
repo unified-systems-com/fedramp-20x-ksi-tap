@@ -718,6 +718,13 @@ class KSICollector(CollectorBase):
         varies = indicator.get("varies_by_class")
         if isinstance(varies, dict):
             return sorted(k for k in varies if k in ("a", "b", "c", "d"))
+        # Interim reading of the source (req-fedramp-20x-ksi-classes-4): an indicator with a
+        # top-level `force` and no per-class levels applies to Class A too. FRC-CLA-KSI requires
+        # "the 3 required" KSIs for Class A without naming them, and exactly three indicators
+        # carry a top-level MUST. The pin admits only MUST at this position, so no other value
+        # reaches here; anything else is drift until someone rules on its meaning.
+        if indicator.get("force") == "MUST":
+            return ["a", "b", "c", "d"]
         return ["b", "c", "d"]
 
     def _compute_diff(

@@ -251,7 +251,11 @@ The v0 class vocabulary is:
 - `c` — roughly legacy FedRAMP Moderate
 - `d` — roughly legacy FedRAMP High (requires agency sponsor)
 
-`classes` is a list because indicators commonly apply to multiple classes. The refresh workflow derives this list from source: when an indicator has a direct `statement`, all classes from the theme-level applicability apply; when an indicator has `varies_by_class`, the keys of that object are the applicable classes.
+`classes` is a list because indicators commonly apply to multiple classes. The collector derives this list from source, in order:
+
+1. When an indicator has `varies_by_class`, the keys of that object are the applicable classes.
+2. When an indicator has no `varies_by_class` but carries a top-level `force` (only `MUST` is pinned), it applies to `a`, `b`, `c` and `d`. This is an **interim reading of the source**, ruled 2026-12-03 (cares-config Q57b). FedRAMP's `FRC-CLA-KSI` ("Class A Key Security Indicators", added with FedRAMP/rules issue #59) says "Providers MUST address the 3 required Key Security Indicators along with any 5 optional Key Security Indicators of their choice". It does not name the three. The match rests on exactly three indicators carrying a top-level `MUST` in CR26 v33 (KSI-CMT-LMC, KSI-CNA-RNT, KSI-SVC-SIN). The rule is derived from that data shape, not from a list of ids. If FedRAMP names the three, or sends a top-level `force` other than `MUST` (which the pin rejects as drift), the reading is revisited.
+3. Otherwise the indicator applies to `b`, `c` and `d`, as before.
 
 The field is required and must contain at least one value.
 
@@ -270,6 +274,7 @@ A future requirement may promote classes to first-class nodes with `APPLIES_AT_C
 | req-fedramp-20x-ksi-classes-1 | Class List Field | Implemented | `ksi_indicator` declares a `classes` list field. | |
 | req-fedramp-20x-ksi-classes-2 | Four-Value Vocabulary | Implemented | v0 class values are `a`, `b`, `c`, `d`; unknown values are rejected. | Enforced via `FIELD_VALIDATION_SCHEMA` enum |
 | req-fedramp-20x-ksi-classes-3 | Non-Empty Required | Implemented | Every indicator has at least one class. | Enforced via `minItems: 1` |
+| req-fedramp-20x-ksi-classes-4 | Top-Level Force Applies To Class A | Implemented | An indicator with a top-level `force: MUST` and no `varies_by_class` carries classes `a`, `b`, `c`, `d`; every other indicator without `varies_by_class` carries `b`, `c`, `d`. | Interim reading of `FRC-CLA-KSI` (the 3 required Class A KSIs are unnamed upstream), ruled 2026-12-03 (Q57b). Derived from the data, never from a list of ids. |
 
 #### Future
 

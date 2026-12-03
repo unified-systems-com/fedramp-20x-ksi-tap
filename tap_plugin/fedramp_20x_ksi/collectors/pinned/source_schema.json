@@ -72,7 +72,7 @@
           "additionalProperties": false
         },
         "terms": { "type": "array", "items": { "type": "string" } },
-        "force": { "$ref": "#/$defs/ksi_force" }
+        "force": { "$ref": "#/$defs/ksi_indicator_force" }
       },
       "additionalProperties": false
     },
@@ -84,6 +84,11 @@
         "force": { "$ref": "#/$defs/ksi_force" }
       },
       "additionalProperties": false
+    },
+    "ksi_indicator_force": {
+      "description": "An indicator-level force (no per-class levels). Only MUST is pinned: it is the only value upstream sends there (CR26 v33: KSI-CMT-LMC, KSI-CNA-RNT, KSI-SVC-SIN), and the collector reads an indicator-level MUST as applying to classes a-d (req-fedramp-20x-ksi-classes, Q57b 2026-12-03). Any other value would need its own reading, so it is drift until reviewed.",
+      "type": "string",
+      "enum": ["MUST"]
     },
     "ksi_force": {
       "description": "The requirement's force (RFC 2119 keyword). Upstream's force_enum also allows MUST NOT, SHOULD and SHOULD NOT; the KSI subtree sends only MUST and MAY (CR26 v33, 2026-12-03), so the pin accepts only those two and any other value is drift until reviewed.",
