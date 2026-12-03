@@ -205,6 +205,26 @@ class TestHappyPathFreshInstall:
         assert (job.status, job.conclusion) == ("complete", "complete")
         assert codes(job, "error") == []
 
+    def test_updated_entry_issue_link_is_accepted_and_kept(self, isolate_collector_registry):
+        # FedRAMP's rules schema added an optional `issue` URI to each `updated` entry
+        # (upstream 2026-10-31; KSI-SCR-MIT was the first KSI to carry one). It mirrors
+        # upstream's own updated_list definition and lands in the indicator's updated_log.
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+        doc = _load_fixture()
+        theme = next(iter(doc["KSI"].values()))
+        code, indicator = next(iter(theme["indicators"].items()))
+        link = "https://github.com/FedRAMP/rules/issues/41"
+        indicator["updated"][0]["issue"] = link
+        cls = _make_collector_with_fixture(doc)
+        col = _register_and_fetch(cls)
+        job = run_collection(col)
+        job.refresh_from_db()
+        assert (job.status, job.conclusion) == ("complete", "complete")
+        assert codes(job, "error") == []
+        stored = KsiIndicator.objects.get(code=code)
+        assert any(entry.get("issue") == link for entry in stored.updated_log)
+
     def test_themes_and_indicators_land_on_grid(self, isolate_collector_registry):
         from tap_plugin.fedramp_20x_ksi.models import KsiIndicator, KsiTheme
 
@@ -312,6 +332,15 @@ class TestBlockFlags:
         doc = _load_fixture()
         # Remove the required "info" top-level key.
         doc.pop("info", None)
+        cls = _make_collector_with_fixture(doc)
+        self._run_and_assert_failed(cls, "SCHEMA_DRIFT")
+
+    def test_unknown_key_in_updated_entry_is_still_drift(self, isolate_collector_registry):
+        # Accepting `issue` does not loosen the entry: any other key is still drift.
+        doc = _load_fixture()
+        theme = next(iter(doc["KSI"].values()))
+        indicator = next(iter(theme["indicators"].values()))
+        indicator["updated"][0]["reviewer"] = "someone"
         cls = _make_collector_with_fixture(doc)
         self._run_and_assert_failed(cls, "SCHEMA_DRIFT")
 
