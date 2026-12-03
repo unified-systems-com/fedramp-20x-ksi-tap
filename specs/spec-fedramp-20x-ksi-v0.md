@@ -15,7 +15,7 @@ The plugin's TAP-managed types use the `compliance: fedramp-20x` default dimensi
 FedRAMP 20x introduces new terminology that differs from both the legacy FedRAMP impact-baseline system and early 20x drafts. The plugin uses the current source-authoritative vocabulary throughout:
 
 - **Theme** — a top-level grouping of related security outcomes, identified by a code like `KSI-IAM`. The machine-readable catalog defines 10 themes as of the `2026.0.1.1-wip-preview` rules release.
-- **Indicator** — a single measurable security outcome within a theme, identified by a code like `KSI-IAM-MFA`. Each indicator has a requirement statement, applicable FedRAMP Certification Classes, and (optionally) per-class statement variants. Source field `statement` carries the requirement text; source field `varies_by_class` provides class-specific alternative text.
+- **Indicator** — a single measurable security outcome within a theme, identified by a code like `KSI-IAM-MFA`. Each indicator has a requirement statement, applicable FedRAMP Certification Classes, and (optionally) per-class statement variants. Source field `statement` carries the requirement text; source field `varies_by_class` carries per-class content — a class-specific statement and/or the requirement's `force` (RFC 2119 keyword, `MUST` / `MAY`) at that class. Since CR26 v33 (FedRAMP/rules issue #59, 2026-12-01) an indicator commonly carries both, and some indicators carry a top-level `force` instead.
 - **Certification Class** — the FedRAMP 20x classification system, values `a`, `b`, `c`, `d`, replacing the legacy Low/Moderate/High impact-baseline system. Approximate legacy mapping:
   - **Class A** — pilot / preparation; replaces the "FedRAMP Ready" designation. Most requirements apply only partially at this class.
   - **Class B** — roughly corresponds to legacy FedRAMP Low / Li-SaaS.
@@ -46,7 +46,7 @@ Phases (Phase One, Phase Two) are a program-level concept. The plugin tracks whi
 | req-fedramp-20x-ksi-status | [Indicator Status](#indicator-status) | Implemented | Indicators carry `status` of `draft`, `published`, or `deprecated` |
 | req-fedramp-20x-ksi-theme-status | [Theme Status](#theme-status) | Backlog | Capture upstream theme `status` (e.g. `"stable"`) on `KsiTheme` so future theme lifecycle transitions are visible |
 | req-fedramp-20x-ksi-classes | [Indicator Certification Classes](#indicator-certification-classes) | Implemented | Indicators carry a `classes` list identifying applicable FedRAMP Certification Classes |
-| req-fedramp-20x-ksi-class-variants | [Class-Specific Statement Variants](#class-specific-statement-variants) | Implemented | Indicators preserve source `varies_by_class` shape when present |
+| req-fedramp-20x-ksi-class-variants | [Class-Specific Statement Variants](#class-specific-statement-variants) | Implemented | Indicators carry source `varies_by_class` per class as `{statement, force}`, and their own `statement` and `force` alongside |
 | req-fedramp-20x-ksi-controls | [NIST Control References](#nist-control-references) | Implemented | Indicators carry a `controls` list of NIST 800-53 control IDs |
 | req-fedramp-20x-ksi-nist-crosswalk | [NIST Control Crosswalk Edges](#nist-control-crosswalk-edges) | Backlog | Promote `controls` list entries to `MAPS_TO_CONTROL` edges once a NIST 800-53 plugin exists |
 | req-fedramp-20x-ksi-metadata | [Source Metadata Fields](#source-metadata-fields) | Implemented | Indicators carry `updated_log`, `terms`, `reference`, `reference_url` from source |
@@ -141,7 +141,7 @@ The plugin declares two TAP-managed models: `ksi_theme` and `ksi_indicator`.
 | Model | Purpose | Fields |
 | --- | --- | --- |
 | `ksi_theme` | A top-level KSI grouping like KSI-CNA or KSI-IAM | `code`, `name`, `short_name`, `web_name`, `description` |
-| `ksi_indicator` | An individual indicator within a theme, e.g. KSI-IAM-MFA | `code`, `name`, `description`, `classes`, `class_variants`, `controls`, `updated_log`, `terms`, `reference`, `reference_url`, `status` |
+| `ksi_indicator` | An individual indicator within a theme, e.g. KSI-IAM-MFA | `code`, `name`, `description`, `force`, `classes`, `class_variants`, `controls`, `updated_log`, `terms`, `reference`, `reference_url`, `status` |
 
 Field intent:
 
@@ -157,9 +157,10 @@ Field intent:
 
 - **`code`**: canonical FedRAMP indicator identifier (e.g. `"KSI-IAM-MFA"`). Regex `^KSI-[A-Z]{3}-[A-Z0-9]{3}$`. Stable across refreshes and used for upsert keys.
 - **`name`**: source `name` — short title. Canonical entity-metadata field per `req-grid-entity-metadata`.
-- **`description`**: maps from source `statement` when the indicator uses the direct statement form. When the indicator uses `varies_by_class` instead, `description` is empty and `class_variants` carries the per-class statements.
+- **`description`**: source `statement`, the indicator's own requirement text, stored whether or not `varies_by_class` is also present. Null when the source sends no `statement` (unobserved); never defaulted to `""` and never filled from a class level.
+- **`force`**: source indicator-level `force` (e.g. `"MUST"`), null when the source sends none. Per-class force lives in `class_variants`. The field's vocabulary is open; the collector's pinned schema gates which values upstream may send.
 - **`classes`**: list of FedRAMP Certification Classes to which the indicator applies. Detailed in `req-fedramp-20x-ksi-classes`.
-- **`class_variants`**: source `varies_by_class` preserved verbatim when present, else null. Detailed in `req-fedramp-20x-ksi-class-variants`.
+- **`class_variants`**: source `varies_by_class` when present, each class level carried as exactly `{statement, force}` with null for whichever the level omits; null when the source sends no `varies_by_class`. Detailed in `req-fedramp-20x-ksi-class-variants`.
 - **`controls`**: list of NIST 800-53 control IDs. Detailed in `req-fedramp-20x-ksi-controls`.
 - **`updated_log`**: source `updated` array preserved verbatim. Detailed in `req-fedramp-20x-ksi-metadata`.
 - **`terms`**: source `terms` list preserved verbatim. Detailed in `req-fedramp-20x-ksi-metadata`.
@@ -280,24 +281,28 @@ RID: `req-fedramp-20x-ksi-class-variants`
 
 Status: `Implemented`
 
-Each `ksi_indicator` carries an optional `class_variants` JSON field preserving the source `varies_by_class` structure when present.
+Each `ksi_indicator` carries an optional `class_variants` JSON field holding the source `varies_by_class` per class, alongside its own `description` (source `statement`) and `force`.
 
 #### Implementation
 
-Source indicators come in two shapes:
+The source sends an indicator's `statement` and its `varies_by_class` independently (since CR26 v33, FedRAMP/rules issue #59, 2026-12-01, most indicators carry both). A class level may carry a class-specific `statement`, a `force` (`MUST` / `MAY`), or both; most levels today carry only a `force`. Some indicators without levels carry a top-level `force`.
 
-1. **Direct statement** — the indicator has a single `statement` string applicable to all declared classes. The plugin stores the text in `description` and leaves `class_variants` null.
-2. **Varies by class** — the indicator's statement differs per class, carried in source as `varies_by_class: {<class>: {statement: "..."}, ...}`. The plugin stores the source object verbatim in `class_variants` and leaves `description` empty.
+The plugin stores what the source says and nothing it does not:
 
-The source shape is preserved rather than normalized because the format is still evolving (FedRAMP 20x is in WIP preview) and committing to a derived schema risks drift. Downstream consumers that need a single representative statement resolve it by looking at `description` first and falling back to `class_variants[<preferred-class>].statement`.
+- `description` ← the indicator's `statement`, or null when absent.
+- `force` ← the indicator's top-level `force`, or null when absent.
+- `class_variants` ← `varies_by_class` with each level as exactly `{"statement": …, "force": …}`, null where the level omits one; null when `varies_by_class` is absent. The pinned schema admits only those two keys on a level, so the explicit form loses nothing and makes "this level has no statement of its own" a stored null rather than a missing key.
+
+A level with no statement of its own stores null for it: the indicator's statement is **not** copied into the level. Display surfaces that need one statement for a class read `class_variants[<class>].statement` and fall back to `description` only when it is null or missing; an empty string is what the source said and is shown as such.
 
 #### Acceptance Criteria
 
 | ACID | Title | Status | Description | Notes |
 | --- | --- | :---: | --- | --- |
-| req-fedramp-20x-ksi-class-variants-1 | Source Shape Preserved | Implemented | `class_variants` stores the source `varies_by_class` object verbatim. | |
-| req-fedramp-20x-ksi-class-variants-2 | Mutually Exclusive With Description | Implemented | An indicator populates either `description` (direct statement) or `class_variants` (varies by class), not both. | |
-| req-fedramp-20x-ksi-class-variants-3 | Optional Field | Implemented | `class_variants` is null when the indicator uses a direct statement. | |
+| req-fedramp-20x-ksi-class-variants-1 | Source Levels Carried | Implemented | `class_variants` carries every source `varies_by_class` level as `{statement, force}`, null for whichever the level omits. | Was "verbatim"; the explicit-null form landed with CR26 v33 (2026-12-03). |
+| req-fedramp-20x-ksi-class-variants-2 | Indicator Statement Kept Beside Levels | Implemented | `description` holds the indicator's own `statement` whenever the source sends one, including when `class_variants` is populated; it is null when the source sends none, and a level's null statement is never filled from it. | Replaces "Mutually Exclusive With Description" (upstream now sends both). |
+| req-fedramp-20x-ksi-class-variants-3 | Optional Field | Implemented | `class_variants` is null when the source sends no `varies_by_class`. | |
+| req-fedramp-20x-ksi-class-variants-4 | Force Carried | Implemented | A level's `force` lands in `class_variants[<class>].force`; an indicator-level `force` lands in `ksi_indicator.force`; each is null when the source omits it. | Migration `0002`. |
 
 ### NIST Control References
 ----

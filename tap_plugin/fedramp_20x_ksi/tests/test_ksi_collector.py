@@ -32,6 +32,10 @@ from tap_grid.batch import produced_batches
 
 _FIXTURE_DIR = Path(__file__).resolve().parent / "fixtures" / "ksi_catalog"
 _CURRENT_FIXTURE = _FIXTURE_DIR / "current.json"
+# A byte-exact copy of the live upstream on 2026-12-03 (info.version "33", CR26): the first
+# release after FedRAMP/rules issue #59 ("Added force_by_class attributes", 2026-12-01).
+# sha256 f3f4efc9a25ce2610e6a5469c43b7ee77afb8029601272f01a688b89f83e8de4.
+_CR26_V33_FIXTURE = _FIXTURE_DIR / "cr26-v33.json"
 
 
 # ---------------------------------------------------------------------------
@@ -39,19 +43,19 @@ _CURRENT_FIXTURE = _FIXTURE_DIR / "current.json"
 # ---------------------------------------------------------------------------
 
 
-def _load_fixture() -> dict:
-    return json.loads(_CURRENT_FIXTURE.read_text())
+def _load_fixture(path: Path = _CURRENT_FIXTURE) -> dict:
+    return json.loads(path.read_text())
 
 
-def _fixture_bytes(doc: dict | None = None) -> bytes:
+def _fixture_bytes(doc: dict | None = None, path: Path = _CURRENT_FIXTURE) -> bytes:
     if doc is None:
-        return _CURRENT_FIXTURE.read_bytes()
+        return path.read_bytes()
     return json.dumps(doc).encode("utf-8")
 
 
-def _make_collector_with_fixture(doc: dict | None = None):
+def _make_collector_with_fixture(doc: dict | None = None, path: Path = _CURRENT_FIXTURE):
     """Return a KSICollector subclass that returns the given fixture content."""
-    body = _fixture_bytes(doc)
+    body = _fixture_bytes(doc, path)
     sha = hashlib.sha256(body).hexdigest()
     size = len(body)
 
@@ -283,24 +287,28 @@ class TestEmptyDiff:
 # ---------------------------------------------------------------------------
 
 
+def _run_and_assert_failed(cls, expected_code: str) -> CollectionJob:
+    # The Django immediate task backend captures exceptions on the TaskResult
+    # instead of re-raising to the caller (see test_task_execution.py for
+    # the rationale). Failure surfaces via job.status / job.results, not
+    # via an exception out of run_collection.
+    col = _register_and_fetch(cls)
+    job = run_collection(col)
+    job.refresh_from_db()
+    assert job.status == "failed"
+    assert produced_batches(job.entity_id)["imported"] == []
+    error_codes = codes(job, "error")
+    assert expected_code in error_codes, f"Expected {expected_code} in {error_codes}"
+    assert job.conclusion == "failed" and job.conclusion_reason == "error"
+    return job
+
+
 @pytest.mark.django_db(transaction=True)
 class TestBlockFlags:
     """Each block-class flag aborts before submission and records an error entry."""
 
     def _run_and_assert_failed(self, cls, expected_code: str) -> CollectionJob:
-        # The Django immediate task backend captures exceptions on the TaskResult
-        # instead of re-raising to the caller (see test_task_execution.py for
-        # the rationale). Failure surfaces via job.status / job.results, not
-        # via an exception out of run_collection.
-        col = _register_and_fetch(cls)
-        job = run_collection(col)
-        job.refresh_from_db()
-        assert job.status == "failed"
-        assert produced_batches(job.entity_id)["imported"] == []
-        error_codes = codes(job, "error")
-        assert expected_code in error_codes, f"Expected {expected_code} in {error_codes}"
-        assert job.conclusion == "failed" and job.conclusion_reason == "error"
-        return job
+        return _run_and_assert_failed(cls, expected_code)
 
     def test_bad_content_type(self, isolate_collector_registry):
         class _BadCT(KSICollector):
@@ -427,6 +435,126 @@ class TestBlockFlags:
         assert second.status == "failed"
         error_codes = codes(second, "error")
         assert "MASS_DELETION" in error_codes
+
+
+# ---------------------------------------------------------------------------
+# CR26 v33: indicator statement beside per-class levels, and force (FedRAMP/rules #59)
+# ---------------------------------------------------------------------------
+
+
+def _cr26_indicator(doc: dict, code: str) -> dict:
+    return doc["KSI"][code.split("-")[1]]["indicators"][code]
+
+
+@pytest.mark.django_db(transaction=True)
+class TestCr26V33ForceByClass:
+    """Real upstream fixture from the force_by_class release; the pin follows it exactly."""
+
+    # KSI-CED-RAT carries both an indicator `statement` and `varies_by_class`, and each
+    # of its levels carries only a `force` (a: MAY, b/c/d: MUST).
+    BOTH = "KSI-CED-RAT"
+    # KSI-CMT-LMC carries a `statement` and an indicator-level `force` (MUST), no levels.
+    TOP_FORCE = "KSI-CMT-LMC"
+
+    def test_upstream_lands_complete(self, isolate_collector_registry):
+        cls = _make_collector_with_fixture(path=_CR26_V33_FIXTURE)
+        col = _register_and_fetch(cls)
+        job = run_collection(col)
+        job.refresh_from_db()
+        assert (job.status, job.conclusion) == ("complete", "complete")
+        assert codes(job, "error") == []
+
+    def test_indicator_with_statement_and_levels_keeps_both(self, isolate_collector_registry):
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+        source = _cr26_indicator(_load_fixture(_CR26_V33_FIXTURE), self.BOTH)
+        assert "statement" in source and "varies_by_class" in source  # the fixture's shape
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+
+        stored = KsiIndicator.objects.get(code=self.BOTH)
+        assert stored.description == source["statement"]
+        assert stored.force is None  # the source sends no indicator-level force here
+        assert stored.classes == ["a", "b", "c", "d"]
+
+    def test_level_with_force_only_stores_null_statement(self, isolate_collector_registry):
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+        source = _cr26_indicator(_load_fixture(_CR26_V33_FIXTURE), self.BOTH)
+        assert source["varies_by_class"]["a"] == {"force": "MAY"}  # the fixture's shape
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+
+        stored = KsiIndicator.objects.get(code=self.BOTH)
+        # The level's statement is null (unobserved), not the indicator's statement copied in.
+        assert stored.class_variants == {
+            "a": {"statement": None, "force": "MAY"},
+            "b": {"statement": None, "force": "MUST"},
+            "c": {"statement": None, "force": "MUST"},
+            "d": {"statement": None, "force": "MUST"},
+        }
+
+    def test_indicator_level_force_is_kept(self, isolate_collector_registry):
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+        source = _cr26_indicator(_load_fixture(_CR26_V33_FIXTURE), self.TOP_FORCE)
+        assert source["force"] == "MUST" and "varies_by_class" not in source  # the fixture's shape
+        run_collection(_register_and_fetch(_make_collector_with_fixture(path=_CR26_V33_FIXTURE)))
+
+        stored = KsiIndicator.objects.get(code=self.TOP_FORCE)
+        assert stored.force == "MUST"
+        assert stored.description == source["statement"]
+        assert stored.class_variants is None
+
+    def test_legacy_level_statement_without_force_is_kept(self, isolate_collector_registry):
+        # The pre-#59 shape (a level carrying only its statement) is still valid: a level's
+        # statement and force are each optional, and an absent force is stored as null.
+        from tap_plugin.fedramp_20x_ksi.models import KsiIndicator
+
+        doc = _load_fixture()
+        code, source = next(
+            (code, ind)
+            for theme in doc["KSI"].values()
+            for code, ind in theme["indicators"].items()
+            if "varies_by_class" in ind
+        )
+        run_collection(_register_and_fetch(_make_collector_with_fixture(doc)))
+
+        stored = KsiIndicator.objects.get(code=code)
+        assert stored.description is None  # this legacy indicator sends no statement of its own
+        for cls, level in source["varies_by_class"].items():
+            assert stored.class_variants[cls] == {"statement": level["statement"], "force": None}
+
+    def _drift(self, doc: dict) -> None:
+        _run_and_assert_failed(_make_collector_with_fixture(doc), "SCHEMA_DRIFT")
+
+    def test_unexpected_field_on_a_level_is_still_drift(self, isolate_collector_registry):
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        _cr26_indicator(doc, self.BOTH)["varies_by_class"]["a"]["guidance"] = ["not pinned"]
+        self._drift(doc)
+
+    def test_unpinned_force_value_on_a_level_is_drift(self, isolate_collector_registry):
+        # Upstream's force_enum also allows SHOULD / MUST NOT / SHOULD NOT; the KSI subtree
+        # sends only MUST and MAY, so any other value is drift until reviewed.
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        _cr26_indicator(doc, self.BOTH)["varies_by_class"]["a"]["force"] = "SHOULD"
+        self._drift(doc)
+
+    def test_unpinned_force_value_on_an_indicator_is_drift(self, isolate_collector_registry):
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        _cr26_indicator(doc, self.TOP_FORCE)["force"] = "MUST NOT"
+        self._drift(doc)
+
+    def test_empty_level_is_drift(self, isolate_collector_registry):
+        # Mirrors upstream's class_content (minProperties 1): a level must say something.
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        _cr26_indicator(doc, self.BOTH)["varies_by_class"]["a"] = {}
+        self._drift(doc)
+
+    def test_indicator_with_neither_statement_nor_levels_is_drift(self, isolate_collector_registry):
+        doc = _load_fixture(_CR26_V33_FIXTURE)
+        indicator = _cr26_indicator(doc, self.BOTH)
+        del indicator["statement"]
+        del indicator["varies_by_class"]
+        self._drift(doc)
 
 
 # ---------------------------------------------------------------------------
