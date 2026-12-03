@@ -31,6 +31,7 @@ The first version is informational only: no editing, no scoring, no evidence lin
 | req-ksi-compview-search | [Keyword Search](#keyword-search) | Implemented | Client-side keyword filtering across all indicator text fields |
 | req-ksi-compview-class-select | [Class Selector](#class-selector) | Implemented | Dropdown filters by class and resolves class-variant statements; default class read from the FedRAMP 20x ComplianceContext via gryphon |
 | req-ksi-compview-columns | [Indicator Columns](#indicator-columns) | Implemented | Domain-specific column set tailored to KSI indicator fields |
+| req-ksi-compview-force | [Force Column](#force-column) | Implemented | Force (`MUST` / `MAY`) for the selected class, so a reader can tell required from optional |
 | req-ksi-compview-render | [Rendering Flow](#rendering-flow) | Implemented | Gryphon subgraph embedded via safe_json; JS builds grouped table |
 | req-ksi-compview-url | [Page and URL](#page-and-url) | Implemented | Page seeded via GRIFT at `/fedramp-ksi` |
 
@@ -200,6 +201,7 @@ The compliance view displays a domain-specific column set tailored to the KSI in
 | Code | `indicator.code` | Short identifier like KSI-IAM-MFA. Links to the TAP object viewer for the indicator. |
 | Name | `indicator.name` | Short title of the indicator |
 | Statement | `indicator.description` or resolved `class_variants` | Class-aware: shows direct description or class-specific variant based on class selector. See `req-ksi-compview-class-select`. |
+| Force | `class_variants[<class>].force`, else `indicator.force` | Class-aware. See `req-ksi-compview-force`. |
 | Classes | `indicator.classes` | Rendered as badge-style labels (A, B, C, D). Active class highlighted when class selector is in use. |
 | Controls | `indicator.controls` | Comma-separated NIST 800-53 control IDs |
 | Status | `indicator.status` | Published / Draft / Deprecated with visual styling |
@@ -217,6 +219,28 @@ The compliance view displays a domain-specific column set tailored to the KSI in
 | req-ksi-compview-columns-2 | Class-Aware Statement | Implemented | The Statement column resolves class-variant text when a class is selected. | Cross-ref `req-ksi-compview-class-select-3` |
 | req-ksi-compview-columns-3 | Code Links To Viewer | Implemented | The Code column links to the TAP object viewer for the indicator entity. | |
 | req-ksi-compview-columns-4 | Class Badges | Implemented | The Classes column renders as compact badges with active-class emphasis. | |
+
+### Force Column
+----
+RID: `req-ksi-compview-force`
+
+Status: `Implemented`
+
+Ruled 2026-12-03 (cares-config Q58): a Class A reader must be able to tell required indicators from optional ones. Since CR26 v33 the source carries the requirement's force (RFC 2119 keyword) per class (`varies_by_class.<class>.force`) or, for indicators without levels, once at the top level (`force`). See `req-fedramp-20x-ksi-class-variants`.
+
+#### Implementation
+
+- A **Force** column sits beside the Statement column. A class's force is that class level's own `force` from `class_variants` when the indicator has per-class levels; there is no fallback to the indicator when the level (or the class) has none. When the indicator has no per-class levels, every class shows the indicator's top-level `force`. When neither is set, the cell is blank: no value is invented. The view does not filter on force; every indicator applicable to the selected class stays listed (all 46 at Class A today).
+- With a class selected (or a row's class badge clicked), the cell shows that class's force as a pill carrying `data-class` and `data-force`. With "All Classes", it shows each applicable class's force, labelled by class.
+- The rule lives in `forceForClass` in `panel-ksi-compliance.js`, mirrored by `force_for_class` in the indicator profile panel module (`req-ksi-profile-force`).
+
+#### Acceptance Criteria
+
+| ACID | Title | Status | Description | Notes |
+| --- | --- | :---: | --- | --- |
+| req-ksi-compview-force-1 | Force For Selected Class | Implemented | The Force column shows the selected class's level `force`; with no levels, the indicator's top-level `force`. | KSI-CED-RAT: A `MAY`, B/C/D `MUST`. KSI-CMT-LMC: `MUST` at every class. |
+| req-ksi-compview-force-2 | Nothing Invented | Implemented | Where neither a level force nor a top-level force is set, the cell is blank. | |
+| req-ksi-compview-force-3 | No Force Filter | Implemented | The class filter is unchanged; force is shown, never used to hide rows. | |
 
 ### Rendering Flow
 ----

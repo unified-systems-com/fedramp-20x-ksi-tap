@@ -96,6 +96,7 @@
         description: ind.data.description || "",
         classes: ind.data.classes || [],
         class_variants: ind.data.class_variants || null,
+        force: ind.data.force != null ? ind.data.force : null,
         controls: ind.data.controls || [],
         status: ind.data.status || "",
         terms: ind.data.terms || [],
@@ -164,6 +165,29 @@
       return level.statement != null ? level.statement : row.description || "";
     }
     return row.description || "";
+  }
+
+  /**
+   * The requirement's force (e.g. "MUST", "MAY") at one class, or null when unobserved
+   * (req-ksi-compview-force). With per-class levels it is that level's own `force`, with no
+   * fallback to the indicator; without levels it is the indicator's top-level `force`.
+   * Mirrors force_for_class in panels/indicator_profile/__init__.py.
+   */
+  function forceForClass(row, cls) {
+    if (hasVariants(row)) {
+      var level = new Map(Object.entries(row.class_variants)).get(cls);
+      return level && level.force != null ? level.force : null;
+    }
+    return row.force != null ? row.force : null;
+  }
+
+  function forcePill(force, cls) {
+    var pill = document.createElement("span");
+    pill.className = "ksi-force ksi-force--" + String(force).toLowerCase().replace(/\s+/g, "-");
+    pill.setAttribute("data-class", cls);
+    pill.setAttribute("data-force", force);
+    pill.textContent = force;
+    return pill;
   }
 
   /**
@@ -303,6 +327,40 @@
           span.className = "ksi-statement-text";
           renderStatementInto(span, text);
           return span;
+        },
+      },
+      {
+        // Force for the selected (or row-overridden) class; for "All Classes", each
+        // applicable class's force. Blank where the source sends none.
+        title: "Force",
+        field: "force",
+        width: 130,
+        hozAlign: "center",
+        headerSort: false,
+        formatter: function (cell) {
+          var row = cell.getRow().getData();
+          var ec = effectiveClass(row);
+          var wrap = document.createElement("span");
+          wrap.className = "ksi-force-cell";
+          if (ec !== "all") {
+            var f = forceForClass(row, ec);
+            if (f) wrap.appendChild(forcePill(f, ec));
+            return wrap;
+          }
+          wrap.className += " ksi-force-list";
+          var cls = row.classes || [];
+          for (var i = 0; i < cls.length; i++) {
+            var fc = forceForClass(row, cls[i]);
+            if (!fc) continue;
+            var item = document.createElement("span");
+            var label = document.createElement("span");
+            label.className = "ksi-force-class";
+            label.textContent = String(cls[i]).toUpperCase();
+            item.appendChild(label);
+            item.appendChild(forcePill(fc, cls[i]));
+            wrap.appendChild(item);
+          }
+          return wrap;
         },
       },
       {

@@ -88,6 +88,44 @@ def initial_display_statement(ind_node: dict[str, Any]) -> str:
     return ind_node.get("description") or ""
 
 
+def force_for_class(ind_node: dict[str, Any], cls: str) -> str | None:
+    """The requirement's force (e.g. "MUST", "MAY") at one class, or None when unobserved.
+
+    With per-class levels, it is that level's own `force` (null when the level sends none,
+    or when the class has no level); there is no fallback to the indicator. Without
+    levels, it is the indicator's top-level `force`. Nothing is invented. Mirrors
+    forceForClass in panel-ksi-compliance.js (req-ksi-compview-force, req-ksi-profile-force).
+    """
+    cv = ind_node.get("class_variants") or {}
+    if cv:
+        level = cv.get(cls)
+        return (level or {}).get("force") if isinstance(level, dict) else None
+    return ind_node.get("force")
+
+
+def class_rows(ind_node: dict[str, Any]) -> list[dict[str, Any]]:
+    """One row per applicable class: its label, force and display statement.
+
+    The statement is the class level's own when it has one, else the indicator's (the same
+    display rule as initial_display_statement); force comes from force_for_class.
+    """
+    cv = ind_node.get("class_variants") or {}
+    indicator_statement = ind_node.get("description") or ""
+    rows = []
+    for cls in ind_node.get("classes") or []:
+        level = cv.get(cls) if isinstance(cv.get(cls), dict) else {}
+        own = level.get("statement")
+        rows.append(
+            {
+                "key": cls,
+                "label": CLASS_LABELS.get(cls, cls.upper()),
+                "force": force_for_class(ind_node, cls),
+                "statement": own if own is not None else indicator_statement,
+            }
+        )
+    return rows
+
+
 class KsiIndicatorProfilePanelType:
     """Panel type for the FedRAMP 20x KSI indicator profile page."""
 
@@ -171,6 +209,7 @@ class KsiIndicatorProfilePanelType:
             "code": ind_node.get("code", ""),
             "name": ind_node.get("name", ""),
             "description": ind_node.get("description") or "",
+            "force": ind_node.get("force"),
             "classes": ind_node.get("classes", []),
             "class_variants": ind_node.get("class_variants"),
             "has_variants": has_variants,
@@ -197,6 +236,7 @@ class KsiIndicatorProfilePanelType:
             "ksi": ksi,
             "ksi_display_statement": display_statement,
             "ksi_class_info": class_info,
+            "ksi_class_rows": class_rows(ind_node),
             "ksi_variants_json": (safe_json(ksi["class_variants"]) if has_variants else "null"),
             "ksi_findings_json": safe_json(findings_rows),
             "ksi_findings_count": len(findings_rows),

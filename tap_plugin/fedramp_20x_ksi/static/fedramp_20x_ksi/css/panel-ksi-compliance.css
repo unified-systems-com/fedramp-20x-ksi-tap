@@ -226,3 +226,32 @@
   display: inline-flex !important;
   align-items: center;
 }
+
+/* Force (RFC 2119 keyword) for the selected class — req-ksi-compview-force */
+.ksi-force {
+  display: inline-block;
+  padding: 0.05rem 0.45rem;
+  border-radius: 9999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+.ksi-force--must {
+  background: #fee2e2;
+  color: #991b1b;
+}
+.ksi-force--may {
+  background: #e0f2fe;
+  color: #075985;
+}
+.ksi-force-class {
+  margin-right: 0.15rem;
+  font-size: 0.7rem;
+  color: #64748b;
+}
+.ksi-force-list {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
