@@ -13,6 +13,8 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from tap_plugin.fedramp_20x_ksi.panels.search_shapes import edge_body, node_body, node_entity
+
 from tap_plugin.fedramp_20x_ksi.panels.finding_profile import (
     _format_timestamp,
     _ksi_description,
@@ -105,20 +107,20 @@ class KsiInstanceFindingsPanelType:
 def _build_rows(envelope: dict[str, Any], asset_id: str) -> list[dict[str, Any]]:
     nodes_by_id: dict[str, dict[str, Any]] = {}
     for n in envelope.get("nodes", []):
-        ent = n.get("entity") or {}
+        ent = node_entity(n)
         eid = ent.get("entity_id")
         if eid:
-            nodes_by_id[eid] = n
+            nodes_by_id[str(eid)] = n
 
     findings_by_id: dict[str, dict[str, Any]] = {}
     for n in envelope.get("nodes", []):
-        ent = n.get("entity") or {}
+        ent = node_entity(n)
         if ent.get("entity_type") != "compliance_core__compliance_finding":
             continue
         fid = ent.get("entity_id")
         if not fid:
             continue
-        body = n.get("node") or {}
+        body = node_body(n)
         if (body.get("status") or "open") != "open":
             continue
         findings_by_id[fid] = {
@@ -131,7 +133,7 @@ def _build_rows(envelope: dict[str, Any], asset_id: str) -> list[dict[str, Any]]
 
     asset_findings: set[str] = set()
     for edge in envelope.get("edges", []):
-        ebody = edge.get("edge") or {}
+        ebody = edge_body(edge)
         et = ebody.get("edge_type")
         from_id = ebody.get("from_entity_id")
         to_id = ebody.get("to_entity_id")
@@ -143,8 +145,8 @@ def _build_rows(envelope: dict[str, Any], asset_id: str) -> list[dict[str, Any]]
             ksi_node = nodes_by_id.get(to_id or "")
             if ksi_node is None:
                 continue
-            ksi_ent = ksi_node.get("entity") or {}
-            ksi_body = ksi_node.get("node") or {}
+            ksi_ent = node_entity(ksi_node)
+            ksi_body = node_body(ksi_node)
             findings_by_id[from_id]["ksis"].append(
                 {
                     "entity_id": ksi_ent.get("entity_id", ""),
@@ -158,8 +160,8 @@ def _build_rows(envelope: dict[str, Any], asset_id: str) -> list[dict[str, Any]]
             ev_node = nodes_by_id.get(to_id or "")
             if ev_node is None:
                 continue
-            ev_ent = ev_node.get("entity") or {}
-            ev_body = ev_node.get("node") or {}
+            ev_ent = node_entity(ev_node)
+            ev_body = node_body(ev_node)
             ev_created_iso = ev_ent.get("created_at")
             ev_updated_iso = ev_ent.get("updated_at")
             findings_by_id[from_id]["evidence"].append(

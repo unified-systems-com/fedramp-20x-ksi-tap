@@ -210,12 +210,12 @@ A per-system table of findings related to this indicator — one row per (system
 #### Implementation
 - Section header: "Findings Affecting This Indicator". Placed after the Reference section and before the Change Log.
 - Rendered as a Tabulator table initialized from a JSON payload embedded in the panel template (same pattern as the finding profile's KSI / Evidence tables and the genericom open-alerts panel). Layout: `fitColumns`, no pagination — counts are bounded by how many findings any one indicator picks up.
-- Data is loaded by an additional gryphon query the panel runs alongside the existing hub-and-spoke. The new query is two-hop with both `MATCH` clauses inner-joined:
-  - `MATCH (i)<-[r1:CONCERNS_COMPLIANCE_CONTROL]-(f:finding)` (findings linked to this indicator)
-  - `MATCH (s)-[r2:CARRIES_COMPLIANCE_FINDING]->(f)` (each finding's system parents)
+- Data is loaded by an additional gryphon query the panel runs alongside the existing hub-and-spoke. It is one two-hop path in a single `MATCH` (Gryphon binds a variable in one `MATCH` clause only, `req-grid-traversal-lang-shape-5`):
+  - `MATCH (s)-[r2:CARRIES_COMPLIANCE_FINDING__compliance_core]->(f:compliance_core__compliance_finding)-[r1:CONCERNS_COMPLIANCE_CONTROL__compliance_core]->(i)`
   - `WHERE i.entity_id = $entity_id`
-  - Return `f, r1, r2, s` so the panel can build flat (system, finding) row pairs.
-- The two `MATCH` clauses inner-join. Gryphon's parser does not yet support `OPTIONAL MATCH`, so a finding with no `CARRIES_COMPLIANCE_FINDING` parent does not appear in the table. v0 seed data always carries a parent system, so this is acceptable; orphan-finding handling is Future work and will land either with `OPTIONAL MATCH` support in gryphon or with a small fallback module pass that surfaces unmatched findings.
+  - `RETURN` omitted, so the result is the graph envelope (nodes and edges) the panel builds flat (system, finding) row pairs from.
+- Nodes and edges are read with the plugin's shared shape reader (`panels/search_shapes.py`), which accepts the enveloped shape and the flat shape current core returns (spine surface plus a `data` lane; an edge's endpoints and type are in `data`).
+- The path is an inner join. Gryphon's parser does not yet support `OPTIONAL MATCH`, so a finding with no `CARRIES_COMPLIANCE_FINDING` parent does not appear in the table. v0 seed data always carries a parent system, so this is acceptable; orphan-finding handling is Future work and will land either with `OPTIONAL MATCH` support in gryphon or with a small fallback module pass that surfaces unmatched findings.
 - One row per (system, finding) pair: a finding with multiple `CARRIES_COMPLIANCE_FINDING` parents emits multiple rows.
 - Columns (left-to-right):
   - **Status** — finding `status` field (`open` / `resolved`) rendered as a colored pill via a Tabulator formatter. Color vocabulary: open → amber, resolved → green. Placed first to align with the Verdict / Relationship pill columns established by the finding profile pattern.

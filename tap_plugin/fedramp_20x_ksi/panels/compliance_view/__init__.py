@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, Any, ClassVar
 
+from tap_plugin.fedramp_20x_ksi.edge_types import CONTAINS_INDICATOR
 from tap_web.utils import safe_json
 
 if TYPE_CHECKING:
@@ -125,5 +126,8 @@ class KsiCompliancePanelType:
         return {
             "ksi_subgraph_json": safe_json(subgraph),
             "ksi_default_class_json": safe_json(default_class),
+            # Embedded with json_script, not safe_json (req-web-panel-json-embed.sec; tap#255).
+            "ksi_contains_edge_type": CONTAINS_INDICATOR,
+            "ksi_contains_edge_type_id": f"ksi-contains-edge-type-{panel.entity_id}",
             "ksi_error": None,
         }

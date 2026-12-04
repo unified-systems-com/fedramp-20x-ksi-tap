@@ -28,7 +28,13 @@
         const row = cell.getRow().getData();
         const code = row.ksi_code || "";
         const name = row.ksi_name || "";
-        if (!code) return "";
+        if (!code) {
+            // Unlinked: the finding concerns no KSI (Q62). Shown, never dropped.
+            const none = document.createElement("span");
+            none.className = "findings-ksi-none";
+            none.textContent = "no KSI";
+            return none;
+        }
         const el = document.createElement("span");
         el.className = "findings-ksi-code";
         el.textContent = code;
