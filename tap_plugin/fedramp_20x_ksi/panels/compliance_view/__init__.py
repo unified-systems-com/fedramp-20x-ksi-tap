@@ -126,6 +126,8 @@ class KsiCompliancePanelType:
         return {
             "ksi_subgraph_json": safe_json(subgraph),
             "ksi_default_class_json": safe_json(default_class),
-            "ksi_contains_edge_type_json": safe_json(CONTAINS_INDICATOR),
+            # Embedded with json_script, not safe_json (req-web-panel-json-embed.sec; tap#255).
+            "ksi_contains_edge_type": CONTAINS_INDICATOR,
+            "ksi_contains_edge_type_id": f"ksi-contains-edge-type-{panel.entity_id}",
             "ksi_error": None,
         }

@@ -922,7 +922,9 @@ class TestPanelsOnLiveSearchShape:
         html = (Path(__file__).resolve().parents[1] / "templates" / "fedramp_20x_ksi" / "panels" / "compliance_view.html").read_text()
         assert '"CONTAINS_INDICATOR"' not in js and CONTAINS_INDICATOR not in js  # never spelled in the JS
         assert "edgeData.edge_type === containsEdgeType" in js
-        assert "ksi-contains-edge-type-{{ panel.entity_id }}" in html and "ksi_contains_edge_type_json" in html
+        assert "ksi_contains_edge_type|json_script:ksi_contains_edge_type_id" in html
+        view = (Path(__file__).resolve().parents[1] / "panels" / "compliance_view" / "__init__.py").read_text()
+        assert 'f"ksi-contains-edge-type-{panel.entity_id}"' in view  # the id the JS reads
 
 
 # ---------------------------------------------------------------------------
