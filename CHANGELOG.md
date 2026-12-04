@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.5.7](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.6...v0.5.7) (2026-12-04)
+
+
+### Bug Fixes
+
+* embed the theme edge type with json_script, not safe_json ([af03a0a](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/af03a0a04f5fc7a84c76be80b98de2ea26e2e623))
+* findings page lists findings with no KSI link (two searches, joined in plugin code) ([11579bd](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/11579bdd8e46f622ec702380b7d78c81431893b3))
+* KSI panels read flat edges and list findings with no KSI link (requires tap 0.6.5) ([eb091ae](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/eb091aed6ffd3b4fc84c4ac23d737bcd90dcf864))
+* read flat edges from their data lane; single-path findings queries ([7782526](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/7782526660536fc4f72dde4b6b524c3200428f75))
+* read the live search shape in the findings panels; join themes on the declared edge type ([aed0094](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/aed0094cec9959ea1a1f02dc30606274bb377cce))
+* require tap 0.6.5 for the paging and data-lane edge fixes the panels read ([3421af6](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/3421af6b0d13d7f4df90b310435bba5b1cea4ea9))
+
 ## [0.5.6](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.5...v0.5.6) (2026-12-03)
 
 
