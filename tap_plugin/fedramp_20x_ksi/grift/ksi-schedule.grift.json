@@ -20,7 +20,7 @@
             "entity_id": "019e26e8-7cc2-764a-9b66-5962d4cd873d",
             "entity_type": "schedule",
             "name": "FedRAMP 20x KSI Catalog Hourly",
-            "dimensions": {"tap_cares": "schedule"}
+            "dimensions": {}
           },
           "node": {
             "name": "FedRAMP 20x KSI Catalog Hourly",
