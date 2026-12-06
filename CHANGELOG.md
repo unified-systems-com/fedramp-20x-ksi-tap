@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.8](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.7...v0.5.8) (2026-12-06)
+
+
+### Bug Fixes
+
+* **grift:** seeded CARES nodes inherit their dimension from core ([f87d67f](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/f87d67fadfb5bc7b7ca4c1d6e2a378399f1869f3))
+* **grift:** seeded CARES nodes inherit their dimension from core ([66bc741](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/66bc7411b8563bd2af0f49b1f9d45d0a288e1d68))
+
 ## [0.5.7](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.6...v0.5.7) (2026-12-04)
 
 
