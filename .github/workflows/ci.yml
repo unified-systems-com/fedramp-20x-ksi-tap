@@ -28,6 +28,6 @@ jobs:
     # Pinned to unified-systems-com/tap v0.6.4 (85577c0c3b2414da843ea72e54834b2ba097ef45), the release
     # requires_tap names (the run report, tap#1447); plugin-ci's harness is the floor and runs `makemigrations --check`
     # over the plugin's models. Renovate does not track this pin: move it on purpose.
-    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@85577c0c3b2414da843ea72e54834b2ba097ef45
+    uses: unified-systems-com/tap/.github/workflows/plugin-ci.yml@4e2699862dd3c0f28f580a8ddabe024b1979fe5c
     with:
       plugin_slug: fedramp_20x_ksi
