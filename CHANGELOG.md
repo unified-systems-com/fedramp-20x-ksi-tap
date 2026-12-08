@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.9](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.8...v0.5.9) (2026-12-08)
+
+
+### Bug Fixes
+
+* raise the tap floor to v0.7.1 with compliance-core 0.9.3 (tap[#1760](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/issues/1760)) ([061882a](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/061882a810f37b42b93cc62d2793130811da27ec))
+* raise the tap floor to v0.7.1 with compliance-core 0.9.3 (tap[#1760](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/issues/1760)) ([66f537e](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/66f537e28dee3b7c238009f727401cce46679f18))
+
 ## [0.5.8](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.7...v0.5.8) (2026-12-06)
 
 
