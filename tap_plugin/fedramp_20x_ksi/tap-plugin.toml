@@ -1,12 +1,12 @@
 manifest_version = "0"
 plugin_version = "0.5.9" # x-release-please-version
-requires_tap = ">=0.7.1"  # fleet floor (tap#1760). Floored at 0.6.5 before it because paged node searches keep their edges, endpoints read from the data lane (tap#1547), which the KSI panels need; the run report (tap#1447); 0001_baseline still depends on tap_grid 0001_baseline (COMPAT_FLOOR)
+requires_tap = ">=0.10.0-rc.1"  # tap 0.10 is a breaking release: it boots fresh grids only, and it requires install.offline in boot records and at_most_one_live_per_source on edge types (unified-systems-com/tap#1760)
 slug = "fedramp_20x_ksi"
 name = "FedRAMP 20x KSI"
 description = "FedRAMP 20x Key Security Indicators (KSI) framework catalog — themes and indicators."
 
 depends_on = [
-    { slug = "compliance_core", min_version = "0.9.3", note = "consumes the regime-agnostic compliance substrate — compliance_context (posture) plus compliance_finding/evidence/exception/boundary node types and their edges (CITES_COMPLIANCE_EVIDENCE, COVERS_COMPLIANCE_FINDING, CARRIES_COMPLIANCE_FINDING, SCOPED_TO_COMPLIANCE_BOUNDARY, CONCERNS_COMPLIANCE_CONTROL — the last is a wildcard-target edge whose ksi_indicator targets our panels supply). Needs the types registered + boot-ordered ahead. v0.3.0 renamed the evidence/finding edges these panels read; v0.9.0 was the TAP 0.6.0 reset release this plugin's baseline depends on. Floor v0.9.3: its release on the TAP 0.7.1 floor (tap#1760)." },
+    { slug = "compliance_core", min_version = "0.10.0", note = "consumes the regime-agnostic compliance substrate — compliance_context (posture) plus compliance_finding/evidence/exception/boundary node types and their edges (CITES_COMPLIANCE_EVIDENCE, COVERS_COMPLIANCE_FINDING, CARRIES_COMPLIANCE_FINDING, SCOPED_TO_COMPLIANCE_BOUNDARY, CONCERNS_COMPLIANCE_CONTROL — the last is a wildcard-target edge whose ksi_indicator targets our panels supply). Needs the types registered + boot-ordered ahead. v0.3.0 renamed the evidence/finding edges these panels read; v0.9.0 was the TAP 0.6.0 reset release this plugin's baseline depends on. Floor v0.10.0: compliance_core's release on tap 0.10; its older releases cannot boot there." },
 ]
 
 [models]
@@ -42,5 +42,5 @@ ksi_schedule = "grift/ksi-schedule.grift.json"
 
 [[boot.records]]
 name = "ci"
-description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, offline, credential-free. The consumer flips self to editable."
-sha256 = "ae66c7c156e2862bf688a88350716e36c874c63924b4e806e81f10c3f79ed6d7"
+description = "RESERVED NAME (req-boot-bootstrap-ci-record): the stack this plugin's own tests run in — depends_on closure + self, seed-only population, no credential and no third-party call. The consumer flips self to editable."
+sha256 = "05c80473e656c0027667098f0ad21e20786d34a08c9f4183627791e7ab43be20"
