@@ -953,6 +953,8 @@ def test_live_fetch_round_trip(isolate_collector_registry):
         description="Live-network KSI collector test.",
     )
     reconcile_collector_nodes()  # materialize the on-grid node (register is read-only)
+    # Its one not-configurable configuration, stated as the plugin's seed states it.
+    seed_test_configurations(reconcile_authority=False, reconcile_budget=0)
     live_key = f"{_live_scope}:ksi-catalog-test"
     col = Collector.objects.get(collector_registry=live_key)
     # We don't assert on diff shape (upstream changes). The immediate backend

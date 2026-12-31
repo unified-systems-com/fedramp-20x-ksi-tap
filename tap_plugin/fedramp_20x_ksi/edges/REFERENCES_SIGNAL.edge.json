@@ -6,5 +6,6 @@
   "targets": ["fedramp_20x_ksi__ksi_signal"],
   "default_dimensions": {
     "compliance": "vdr"
-  }
+  },
+  "at_most_one_live_per_source": false
 }

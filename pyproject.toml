@@ -35,8 +35,9 @@ dependencies = [
     # the panels here read the NEW slugs, and an older compliance_core would make them
     # read nothing, silently. 0.9.0 was compliance_core's TAP 0.6.0 reset release
     # (0001_baseline on tap_grid's 0001_baseline), which this plugin's baseline depends on.
-    # Floor 0.9.3: its release on the TAP 0.7.1 floor (tap#1760).
-    "compliance-core-tap>=0.9.3,<0.10",
+    # Floor 0.10.0: compliance_core's release on tap 0.10, the breaking release this plugin's
+    # requires_tap names; its older releases cannot boot there. Capped at the next minor.
+    "compliance-core-tap>=0.10.0,<0.11",
 ]
 
 [project.entry-points."tap.plugins"]
