@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.6.0](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.9...v0.6.0) (2026-12-31)
+
+
+### ⚠ BREAKING CHANGES
+
+* requires tap >=0.10.0-rc.1 and compliance_core >=0.10.0; a grid made by an earlier tap cannot be booted.
+
+### Bug Fixes
+
+* run on tap 0.10 ([a8ddd79](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/a8ddd796a6fc07af7e098b28d0b05e9917d8ca6a))
+
 ## [0.5.9](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.8...v0.5.9) (2026-12-08)
 
 
