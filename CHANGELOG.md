@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.6.1](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.6.0...v0.6.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* require tap 0.10.0 ([87b91bf](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/87b91bf6c6d87e0294140504597b7b70d9f9beee))
+* require tap 0.10.0 ([7e27c05](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/commit/7e27c05fad13e2fa897986ffd0654b0dbb5ff39a))
+
 ## [0.6.0](https://github.com/unified-systems-com/fedramp-20x-ksi-tap/compare/v0.5.9...v0.6.0) (2026-12-31)
 
 
